@@ -12,7 +12,7 @@ local Stats = require("src.sim.stats")
 
 local Villagers = {
   list = {}, deaths = 0, onSacrificed = nil, onNotice = nil, onHeartSacrifice = nil, onDeath = nil,
-  couples = {}, request = nil, conceived = false, failReason = nil, seenEpoch = 0,
+  onUndeadDeath = nil, couples = {}, request = nil, conceived = false, failReason = nil, seenEpoch = 0,
   mobilized = false, vesselId = nil,
 }
 local nextId = 1
@@ -29,6 +29,12 @@ local JOB_LABEL = {
   build = "Building",
   crew = "Crewing defense",
   research = "Researching",
+  pray = "Praying",
+  witch = "Brewing",
+  prophet = "Reading omens",
+  necro = "Necromancy",
+  sword = "Swordsman",
+  archer = "Archer",
   shelter = "Sheltering",
   home = "At home",
   sacrifice = "Walking to the altar",
@@ -36,6 +42,16 @@ local JOB_LABEL = {
 }
 
 local slotOff = { { 20, 0 }, { -20, 0 }, { 0, 20 }, { 0, -20 } }
+
+local SPECIAL_JOBS = {
+  pray = { role = "chapel", slots = "prayerSlots" },
+  witch = { role = "coven", slots = "witchSlots" },
+  prophet = { role = "prophecy", slots = "prophetSlots" },
+  necro = { role = "necro", slots = "necroSlots" },
+  sword = { role = "barracks", slots = "companySlots" },
+  archer = { role = "archery", slots = "companySlots" },
+}
+
 
 -- Release a villager from a crew/research building slot (keeps counters in
 -- sync when their job changes or they're reassigned).
@@ -83,6 +99,7 @@ function Villagers.clear()
   Villagers.onNotice = nil
   Villagers.onHeartSacrifice = nil
   Villagers.onDeath = nil
+  Villagers.onUndeadDeath = nil
   Villagers.couples = {}
   Villagers.request = nil
   Villagers.conceived = false
@@ -113,6 +130,8 @@ function Villagers.spawn(x, y, sex, family)
     atk = 0,
     dead = false,
     undead = false,
+    warrior = false,
+    guardX = x, guardY = y,
     confined = false,
     mob = nil,
     path = nil, pathI = 0, pathDone = false, pathVersion = nil, blockedTime = 0,
@@ -168,6 +187,8 @@ function Villagers.kill(v)
   if not v.undead then
     Villagers.deaths = Villagers.deaths + 1
     if Villagers.onDeath then Villagers.onDeath(v) end
+  elseif Villagers.onUndeadDeath then
+    Villagers.onUndeadDeath(v)
   end
   if v.coupleId then dissolveOnDeath(v) end
 end
@@ -177,6 +198,29 @@ function Villagers.spawnUndead(x, y)
   local v = Villagers.spawn(x, y, love.math.random() < 0.5 and "m" or "f", 0)
   v.undead = true
   return v
+end
+
+function Villagers.spawnUndeadWarrior(x, y, guardX, guardY)
+  local wd = vData.warrior
+  local v = Villagers.spawn(x, y, love.math.random() < 0.5 and "m" or "f", 0)
+  v.undead = true
+  v.warrior = true
+  v.hp, v.maxHp = wd.hp, wd.hp
+  v.r = wd.r
+  v.speed = wd.speed
+  v.job, v.state = "warrior", "guarding"
+  v.guardX, v.guardY = guardX or x, guardY or y
+  return v
+end
+
+function Villagers.countWarriors()
+  local n = 0
+  local list = Villagers.list
+  for i = 1, #list do
+    local v = list[i]
+    if not v.dead and v.warrior then n = n + 1 end
+  end
+  return n
 end
 
 local REPATH_DIST2 = 24 * 24
@@ -301,7 +345,7 @@ local function move(v, tx, ty, dt, arriveDist)
   if nl < 0.0001 then return false end
   mx, my = mx / nl, my / nl
 
-  local step = vData.speed * dt
+  local step = (v.speed or vData.speed) * dt
   if d2 <= step * step and not blockedTileFor(v, tx, ty) then
     v.x, v.y = tx, ty
     v.path, v.pathI, v.pathDone, v.blockedTime = nil, 0, false, 0
@@ -411,10 +455,110 @@ local function updateGather(v, dt, ctx, res)
   end
 end
 
+local function nearestEnemyInRange(v, ctx, range)
+  if not ctx.enemies or ctx.enemies.n <= 0 or not ctx.hash then return 0 end
+  probeE = ctx.enemies
+  probeX, probeY = v.x, v.y
+  probeBest, probeBestD = 0, range * range
+  ctx.hash:queryCircle(v.x, v.y, range, vprobe)
+  return probeBest
+end
+
+local function updateCompany(v, dt, ctx)
+  local job = v.job
+  local spec = SPECIAL_JOBS[job]
+  local b = v.building
+  if not b or b > Buildings.n or not Buildings.built[b] or Buildings.role[b] ~= spec.role then
+    v.job, v.state, v.building = "idle", "idle", nil
+    return
+  end
+
+  local target = 0
+  if job == "sword" then
+    target = nearestEnemyInRange(v, ctx, vData.swordsman.detectRange)
+  else
+    target = nearestEnemyInRange(v, ctx, vData.archer.detectRange)
+  end
+
+  if target > 0 then
+    local E = ctx.enemies
+    local ex, ey = E.x[target], E.y[target]
+    local dx, dy = ex - v.x, ey - v.y
+    local d2 = dx * dx + dy * dy
+    if job == "sword" then
+      local rr = v.r + E.r[target] + 6
+      if d2 > rr * rr then
+        move(v, ex, ey, dt, rr)
+        v.state = "charging"
+      else
+        v.atk = (v.atk or 0) - dt
+        if v.atk <= 0 then
+          v.atk = vData.swordsman.attackInterval
+          ctx.enemies.damage(target, vData.swordsman.damage * Stats.value("swordDamage"))
+        end
+        v.state = "fighting"
+      end
+    else
+      local range = vData.archer.range
+      if d2 > range * range * 0.8 then
+        move(v, ex, ey, dt, range * 0.8)
+        v.state = "ranging"
+      else
+        v.atk = (v.atk or 0) - dt
+        if v.atk <= 0 then
+          v.atk = vData.archer.attackInterval
+          if ctx.projectiles then
+            ctx.projectiles.spawn(v.x, v.y, ex, ey, 420, vData.archer.damage * Stats.value("archerDamage"))
+            Audio.play("shoot")
+          end
+        end
+        v.state = "shooting"
+      end
+    end
+    return
+  end
+
+  v.state = "drilling"
+  move(v, Buildings.x[b], Buildings.y[b], dt, 24)
+end
+
+local function updateWarrior(v, dt, ctx)
+  local wd = vData.warrior
+  local target = nearestEnemyInRange(v, ctx, wd.detectRange or 360)
+
+  if target > 0 then
+    local E = ctx.enemies
+    local dx, dy = E.x[target] - v.x, E.y[target] - v.y
+    local rr = v.r + E.r[target] + 6
+    if dx * dx + dy * dy > rr * rr then
+      move(v, E.x[target], E.y[target], dt, rr)
+      v.state = "charging"
+    else
+      v.atk = (v.atk or 0) - dt
+      if v.atk <= 0 then
+        v.atk = wd.attackInterval / Stats.value("undeadRate")
+        ctx.enemies.damage(target, wd.damage * Stats.value("undeadDamage"))
+      end
+      v.state = "fighting"
+    end
+    return
+  end
+
+  v.state = "guarding"
+  local gx = v.guardX or ctx.village.x
+  local gy = v.guardY or ctx.village.y
+  if not move(v, gx, gy, dt, 18) then v.state = "returning" end
+end
+
 local function updateVillager(v, dt, ctx)
   if v.flash > 0 then v.flash = v.flash - dt end
   if v.hp <= 0 then
     Villagers.kill(v)
+    return
+  end
+
+  if v.warrior then
+    updateWarrior(v, dt, ctx)
     return
   end
 
@@ -495,6 +639,26 @@ local function updateVillager(v, dt, ctx)
 
   if v.age == "child" then
     idleWander(v, dt, ctx)
+    return
+  end
+
+  if job == "sword" or job == "archer" then
+    updateCompany(v, dt, ctx)
+    return
+  end
+
+  if job == "pray" or job == "witch" or job == "prophet" or job == "necro" then
+    local b = v.building
+    local spec = SPECIAL_JOBS[job]
+    if not b or b > Buildings.n or not Buildings.built[b] or Buildings.role[b] ~= spec.role then
+      v.job, v.state, v.building = "idle", "idle", nil
+      return
+    end
+    local off = slotOff[(v.id % #slotOff) + 1]
+    if move(v, Buildings.x[b] + off[1], Buildings.y[b] + off[2], dt, 6) then
+      v.state = job == "pray" and "praying" or job == "witch" and "brewing"
+        or job == "necro" and "raising" or "divining"
+    end
     return
   end
 
@@ -610,8 +774,10 @@ function Villagers.assignCrew(b)
   if not pick then
     for i = 1, #list do
       local v = list[i]
-      if not v.dead and v.age ~= "child" and v.job ~= "crew" and v.job ~= "research"
-        and v.job ~= "sacrifice" and v.job ~= "conceive" then
+      if not v.dead and not v.warrior and v.age ~= "child" and v.job ~= "crew" and v.job ~= "research"
+        and v.job ~= "sacrifice" and v.job ~= "conceive"
+        and v.job ~= "pray" and v.job ~= "witch" and v.job ~= "prophet" and v.job ~= "necro"
+        and v.job ~= "sword" and v.job ~= "archer" then
         pick = v
         break
       end
@@ -650,7 +816,7 @@ end
 
 -- Assign a specific villager (used by right-click targeting).
 function Villagers.assignNode(v, node)
-  if not v or v.dead or v.confined or v.age == "child"
+  if not v or v.dead or v.confined or v.age == "child" or v.warrior
     or v.job == "sacrifice" or v.job == "conceive" then return false end
   if not node then return false end
   unassignBuilding(v)
@@ -663,7 +829,7 @@ function Villagers.assignNode(v, node)
 end
 
 function Villagers.assignBuild(v, b)
-  if not v or v.dead or v.confined or v.age == "child"
+  if not v or v.dead or v.confined or v.age == "child" or v.warrior
     or v.job == "sacrifice" or v.job == "conceive" then return false end
   if not b or b > Buildings.n then return false end
   unassignBuilding(v)
@@ -674,7 +840,7 @@ function Villagers.assignBuild(v, b)
 end
 
 function Villagers.assignCrewTo(b, v)
-  if not v or v.dead or v.confined or v.age == "child" then return false end
+  if not v or v.dead or v.confined or v.age == "child" or v.warrior then return false end
   if v.job == "crew" and v.building == b then return true end
   if (Buildings.crewCount[b] or 0) >= (Buildings.maxCrew[b] or 0) then return false end
   unassignBuilding(v)
@@ -686,7 +852,7 @@ function Villagers.assignCrewTo(b, v)
 end
 
 function Villagers.assignResearcherTo(b, v)
-  if not v or v.dead or v.confined or v.age == "child" then return false end
+  if not v or v.dead or v.confined or v.age == "child" or v.warrior then return false end
   if v.job == "research" and v.building == b then return true end
   local d = buildingData[Buildings.kind[b]]
   local slots = d and d.researchSlots or 0
@@ -697,6 +863,44 @@ function Villagers.assignResearcherTo(b, v)
   v.node, v.buildTarget = nil, 0
   Buildings.researchers[b] = (Buildings.researchers[b] or 0) + 1
   return true
+end
+
+function Villagers.assignSpecialTo(b, v, job)
+  local spec = SPECIAL_JOBS[job]
+  if not spec or not v or v.dead or v.confined or v.age == "child" or v.undead then return false end
+  if not b or b > Buildings.n or not Buildings.built[b] then return false end
+  if Buildings.role[b] ~= spec.role then return false end
+  local d = buildingData[Buildings.kind[b]]
+  if Villagers.countAt(job, b) >= (d[spec.slots] or 0) then return false end
+  if v.job == "sacrifice" or v.job == "conceive" then return false end
+  unassignBuilding(v)
+  v.job, v.state = job, "walking"
+  v.building = b
+  v.node, v.buildTarget, v.altar = nil, 0, nil
+  return true
+end
+
+function Villagers.assignSpecial(b, job)
+  local list = Villagers.list
+  for i = 1, #list do
+    local v = list[i]
+    if not v.dead and not v.undead and not v.confined and v.age ~= "child" and v.job == "idle" then
+      if Villagers.assignSpecialTo(b, v, job) then return true end
+    end
+  end
+  return false
+end
+
+function Villagers.unassignSpecial(b, job)
+  local list = Villagers.list
+  for i = 1, #list do
+    local v = list[i]
+    if not v.dead and v.job == job and v.building == b then
+      v.job, v.state, v.building = "idle", "idle", nil
+      return true
+    end
+  end
+  return false
 end
 
 function Villagers.unassignResearcher(b)
@@ -728,7 +932,9 @@ end
 
 function Villagers.startSacrifice(v, b)
   if not v or v.dead or v.confined or v.age == "child" or v.job == "sacrifice" or v.job == "crew"
-    or v.job == "research" or v.job == "conceive" then
+    or v.job == "research" or v.job == "conceive"
+    or v.job == "pray" or v.job == "witch" or v.job == "prophet" or v.job == "necro"
+    or v.job == "sword" or v.job == "archer" then
     return false
   end
   unassignBuilding(v)
@@ -747,7 +953,9 @@ function Villagers.pickSacrifice(b)
   for i = 1, #list do
     local v = list[i]
     if not v.dead and not v.undead and not v.confined and v.age ~= "child" and v.job ~= "sacrifice" and v.job ~= "crew"
-      and v.job ~= "research" and v.job ~= "conceive" then
+      and v.job ~= "research" and v.job ~= "conceive"
+      and v.job ~= "pray" and v.job ~= "witch" and v.job ~= "prophet" and v.job ~= "necro"
+        and v.job ~= "sword" and v.job ~= "archer" then
       local dx, dy = v.x - bx, v.y - by
       local d = dx * dx + dy * dy
       if v.job == "idle" then d = d - 10000 end
@@ -764,7 +972,9 @@ end
 -- "ascend" (default) or "heal".
 function Villagers.startHeartSacrifice(v, purpose)
   if not v or v.dead or v.confined or v.age == "child" or v.job == "crew" or v.job == "research"
-    or v.job == "conceive" or v.job == "sacrifice" then
+    or v.job == "conceive" or v.job == "sacrifice"
+    or v.job == "pray" or v.job == "witch" or v.job == "prophet" or v.job == "necro"
+    or v.job == "sword" or v.job == "archer" then
     return false
   end
   unassignBuilding(v)
@@ -795,6 +1005,26 @@ function Villagers.idleAdults()
   return c
 end
 
+function Villagers.jobCount(job)
+  local c = 0
+  local list = Villagers.list
+  for i = 1, #list do
+    local v = list[i]
+    if not v.dead and v.job == job then c = c + 1 end
+  end
+  return c
+end
+
+function Villagers.countAt(job, b)
+  local c = 0
+  local list = Villagers.list
+  for i = 1, #list do
+    local v = list[i]
+    if not v.dead and v.job == job and v.building == b then c = c + 1 end
+  end
+  return c
+end
+
 -- Mobilize everyone for a horde: fill empty tower slots (kept manual crew),
 -- everyone else shelters at home. Jobs are restored on demobilize.
 function Villagers.mobilize()
@@ -803,8 +1033,9 @@ function Villagers.mobilize()
   local list = Villagers.list
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.confined and v.age ~= "child"
-      and v.job ~= "sacrifice" and v.job ~= "conceive" then
+    if not v.dead and not v.warrior and not v.confined and v.age ~= "child"
+      and v.job ~= "sacrifice" and v.job ~= "conceive"
+      and v.job ~= "sword" and v.job ~= "archer" then
       v.mob = { job = v.job, state = v.state, building = v.building, altar = v.altar, buildTarget = v.buildTarget }
     end
   end
@@ -817,7 +1048,8 @@ function Villagers.mobilize()
   end
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and v.mob and v.job ~= "crew" and v.job ~= "sacrifice" and v.job ~= "conceive" then
+    if not v.dead and not v.warrior and v.mob and v.job ~= "crew" and v.job ~= "sacrifice" and v.job ~= "conceive"
+      and v.job ~= "sword" and v.job ~= "archer" then
       unassignBuilding(v)
       v.job, v.state = "shelter", "walking"
       v.node, v.buildTarget, v.altar = nil, 0, nil
@@ -846,7 +1078,7 @@ function Villagers.demobilize()
 end
 
 function Villagers.setJob(v, job)
-  if not v or v.age == "child" or v.confined then return end
+  if not v or v.age == "child" or v.confined or v.warrior then return end
   unassignBuilding(v)
   v.job = job
   v.state = "idle"
@@ -1285,6 +1517,8 @@ function Villagers.load(vlist, clist, requestId, deaths, conceived, seenEpoch, m
       timer = r.timer or 0, wx = r.wx or r.x, wy = r.wy or r.y,
       ritual = r.ritual,
       flash = 0, atk = 0, dead = false, undead = r.undead or false,
+      warrior = r.warrior or false, guardX = r.guardX or r.x, guardY = r.guardY or r.y,
+      speed = r.warrior and vData.warrior.speed or nil,
       confined = r.confined or false, mob = r.mob,
       age = r.age or "adult", growLeft = r.growLeft or 0,
       coupleId = nil,

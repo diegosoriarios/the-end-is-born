@@ -134,6 +134,10 @@ function Waves:startWave()
     self.number = cal.year
     def, hpMul = Waves.startDef(cal, self.apocCount)
   end
+  if self.hexMul then
+    hpMul = hpMul * self.hexMul
+    self.hexMul = nil
+  end
   self.phase = "wave"
   self.clock = 0
   self.ti = 1

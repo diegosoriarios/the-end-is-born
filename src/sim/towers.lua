@@ -54,10 +54,12 @@ function Towers.update(dt, hash, projectiles)
           Particles.muzzle(B.x[i], B.y[i], E.x[j] - B.x[i], E.y[j] - B.y[i], "spark")
           Audio.play(B.kind[i] == "ballista" and "ballista" or "shoot")
           local flight = math.sqrt(probeBestD) / d.projectileSpeed
+          local damage = d.damage * Stats.value("towerDamage")
+          if d.splash then damage = damage * Stats.value("catapultDamage") end
           projectiles.spawn(B.x[i], B.y[i],
             E.x[j] + E.hx[j] * E.speed[j] * flight,
             E.y[j] + E.hy[j] * E.speed[j] * flight,
-            d.projectileSpeed, d.damage * Stats.value("towerDamage"))
+            d.projectileSpeed, damage, d.splash)
         end
       end
     end

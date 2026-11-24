@@ -7,10 +7,12 @@ local Enemies = require("src.sim.enemies")
 local Checklist = require("src.sim.checklist")
 local Ages = require("src.sim.ages")
 local Research = require("src.sim.research")
+local Occult = require("src.sim.occult")
 local Particles = require("src.fx.particles")
 local Audio = require("src.audio.audio")
 local enemyData = require("src.data.enemies")
 local buildingData = require("src.data.buildings")
+local potionData = require("src.data.potions")
 local vData = require("src.data.villagers")
 
 local UI = {}
@@ -32,7 +34,11 @@ local CATEGORY_LABEL = {
   economy = "Economy",
   ritual = "Ritual",
   research = "Research",
+  occult = "Occult",
+  military = "Military",
 }
+
+local POTION_ORDER = { "blood", "hex", "ward" }
 
 local JOB_LABEL = {
   idle = "Idle",
@@ -54,7 +60,7 @@ end
 local function costLabel(cost)
   if not cost then return "" end
   local parts = {}
-  for _, res in ipairs({ "wood", "food", "stone", "bone" }) do
+  for _, res in ipairs({ "wood", "food", "stone", "bone", "faith", "corpse" }) do
     if cost[res] then parts[#parts + 1] = cost[res] .. res:sub(1, 1) end
   end
   return table.concat(parts, " ")
@@ -120,7 +126,8 @@ end
 
 local function rosterLabel(v)
   local role
-  if v.undead then role = "Undead"
+  if v.warrior then role = "Undead Warrior"
+  elseif v.undead then role = "Undead"
   elseif v.age == "child" then role = "Child"
   elseif v.sex == "m" then role = "Man"
   else role = "Woman" end
@@ -241,30 +248,34 @@ local function buildActions(S)
     end
   elseif sel.villager then
     local v = sel.villager
-    local c = Villagers.coupleOf(v)
-    if v.age == "child" then
-      actionTitle = ("Child — grows up in %d months"):format(math.max(0, v.growLeft))
+    if v.warrior then
+      actionTitle = ("Undead Warrior — %s · hp %d/%d"):format(v.state or "guarding", math.ceil(v.hp), v.maxHp)
     else
-      actionTitle = ("Servant — %s"):format(Villagers.jobLabel(v))
-      if c then
-        if not c.fertile then
-          actionTitle = actionTitle .. " · devoted (+15% work)"
-        else
-          local mother = Villagers.coupleMother(c)
-          if mother == v and c.conceived then
-            actionTitle = actionTitle .. " · VESSEL"
-          elseif mother == v and c.pregnant then
-            actionTitle = actionTitle .. (" · with child (%d months)"):format(math.max(0, c.monthsLeft))
+      local c = Villagers.coupleOf(v)
+      if v.age == "child" then
+        actionTitle = ("Child — grows up in %d months"):format(math.max(0, v.growLeft))
+      else
+        actionTitle = ("Servant — %s"):format(Villagers.jobLabel(v))
+        if c then
+          if not c.fertile then
+            actionTitle = actionTitle .. " · devoted (+15% work)"
+          else
+            local mother = Villagers.coupleMother(c)
+            if mother == v and c.conceived then
+              actionTitle = actionTitle .. " · VESSEL"
+            elseif mother == v and c.pregnant then
+              actionTitle = actionTitle .. (" · with child (%d months)"):format(math.max(0, c.monthsLeft))
+            end
           end
         end
-      end
-      for _, job in ipairs({ "idle", "wood", "food", "stone", "build" }) do
-        act(JOB_LABEL[job], { villagerJob = job, villager = v }, v.confined, v.job == job)
-      end
-      if not c and not v.undead and not v.confined then
-        local pp = S.pairPick or {}
-        local picked = pp.a == v or pp.b == v
-        act(picked and "Clear partner mark" or "Mark as partner", { pickPartner = v }, false, picked)
+        for _, job in ipairs({ "idle", "wood", "food", "stone", "build" }) do
+          act(JOB_LABEL[job], { villagerJob = job, villager = v }, v.confined, v.job == job)
+        end
+        if not c and not v.undead and not v.confined then
+          local pp = S.pairPick or {}
+          local picked = pp.a == v or pp.b == v
+          act(picked and "Clear partner mark" or "Mark as partner", { pickPartner = v }, false, picked)
+        end
       end
     end
   elseif sel.building then
@@ -331,6 +342,59 @@ local function buildActions(S)
         local utd = buildingData[d.upgradeTo.kind]
         act("Upgrade: " .. (utd and utd.name or d.upgradeTo.kind), { upgradeBuilding = bi }, not S.canAfford(d.upgradeTo.cost))
       end
+    elseif Buildings.role[bi] == "barracks" then
+      local swords = Villagers.countAt("sword", bi)
+      local slots = d.companySlots or 0
+      actionTitle = ("Barracks — swordsmen %d/%d"):format(swords, slots)
+      act("Assign swordsman", { specialAssign = bi, specialJob = "sword" },
+        swords >= slots or Villagers.idleAdults() == 0)
+      act("Unassign swordsman", { specialUnassign = bi, specialJob = "sword" }, swords == 0)
+    elseif Buildings.role[bi] == "archery" then
+      local archers = Villagers.countAt("archer", bi)
+      local slots = d.companySlots or 0
+      actionTitle = ("Archery Range — archers %d/%d"):format(archers, slots)
+      act("Assign archer", { specialAssign = bi, specialJob = "archer" },
+        archers >= slots or Villagers.idleAdults() == 0)
+      act("Unassign archer", { specialUnassign = bi, specialJob = "archer" }, archers == 0)
+    elseif Buildings.role[bi] == "chapel" then
+      local cantors = Villagers.countAt("pray", bi)
+      local slots = d.prayerSlots or 0
+      actionTitle = ("Black Chapel — cantors %d/%d · Faith %.1f/s"):format(cantors, slots, Occult.faithRateAt(bi))
+      act("Assign cantor", { specialAssign = bi, specialJob = "pray" },
+        cantors >= slots or Villagers.idleAdults() == 0)
+      act("Unassign cantor", { specialUnassign = bi, specialJob = "pray" }, cantors == 0)
+    elseif Buildings.role[bi] == "coven" then
+      local witches = Villagers.countAt("witch", bi)
+      actionTitle = ("Coven — witches %d/%d · brew %d%% · potions %d/%d")
+        :format(witches, d.witchSlots or 0, math.floor(Occult.brewProgressFrac() * 100),
+          Occult.charges, Occult.maxCharges())
+      act("Assign witch", { specialAssign = bi, specialJob = "witch" },
+        witches >= (d.witchSlots or 0) or Villagers.idleAdults() == 0)
+      act("Unassign witch", { specialUnassign = bi, specialJob = "witch" }, witches == 0)
+      for _, id in ipairs(POTION_ORDER) do
+        local p = potionData[id]
+        act("Use " .. p.name, { usePotion = id }, Occult.charges <= 0)
+      end
+    elseif Buildings.role[bi] == "prophecy" then
+      local prophets = Villagers.countAt("prophet", bi)
+      actionTitle = ("Prophet's Spire — prophets %d/%d · omens %d")
+        :format(prophets, d.prophetSlots or 0, Occult.omens)
+      act("Assign prophet", { specialAssign = bi, specialJob = "prophet" },
+        prophets >= (d.prophetSlots or 0) or Villagers.idleAdults() == 0)
+      act("Unassign prophet", { specialUnassign = bi, specialJob = "prophet" }, prophets == 0)
+      act(("Read omens (%df)"):format(d.forewarnCost or 0), { forewarn = true }, not Occult.canForewarn(S))
+    elseif Buildings.role[bi] == "necro" then
+      local necros = Villagers.countAt("necro", bi)
+      local warriors = Villagers.countWarriors()
+      local cap = S.warriorCap()
+      actionTitle = ("Necromancer's Catacomb — necromancers %d/%d · warriors %d/%d")
+        :format(necros, d.necroSlots or 0, warriors, cap)
+      act("Assign necromancer", { specialAssign = bi, specialJob = "necro" },
+        necros >= (d.necroSlots or 0) or Villagers.idleAdults() == 0)
+      act("Unassign necromancer", { specialUnassign = bi, specialJob = "necro" }, necros == 0)
+      local cost = d.warriorCost
+      act("Raise undead warrior (" .. costLabel(cost) .. ")", { raiseWarrior = bi },
+        necros == 0 or warriors >= cap or not S.canAfford(cost))
     elseif kind == "altar" then
       local rites = Checklist.ritualUnlocked()
       actionTitle = "Altar — " .. (rites and "rites awake" or "the rites sleep")
@@ -421,6 +485,8 @@ function UI.handleClick(mx, my, S)
         Villagers.assignCrew(b.crewAssign)
       elseif b.crewUnassign then
         Villagers.unassignCrew(b.crewUnassign)
+      elseif b.raiseWarrior then
+        S.raiseWarrior(b.raiseWarrior)
       elseif b.raiseUndead then
         local d = buildingData[Buildings.kind[b.raiseUndead]]
         local cost = (d.raiseCost and d.raiseCost.bone) or 0
@@ -429,6 +495,14 @@ function UI.handleClick(mx, my, S)
           Villagers.spawnUndead(Buildings.x[b.raiseUndead], Buildings.y[b.raiseUndead])
           Audio.play("ritual")
         end
+      elseif b.specialAssign then
+        Villagers.assignSpecial(b.specialAssign, b.specialJob)
+      elseif b.specialUnassign then
+        Villagers.unassignSpecial(b.specialUnassign, b.specialJob)
+      elseif b.usePotion then
+        Occult.usePotion(b.usePotion, S)
+      elseif b.forewarn then
+        Occult.forewarn(S)
       elseif b.researchStart then
         Research.start(S, b.researchIndex, b.researchStart)
       elseif b.resAssign then
@@ -649,9 +723,9 @@ local function drawTopBar(S)
   love.graphics.print(("Heart  %d / %d"):format(v.hp, v.maxHp), 22, 33)
 
   -- Resources (right)
-  local res = ("Wood %d   Food %d   Stone %d   Bones %d   Servants %d/%d   Idle %d")
-    :format(S.stock.wood, S.stock.food, S.stock.stone, S.stock.bone or 0,
-      S.villagers.count(), Buildings.popCap(), Villagers.idleAdults())
+  local res = ("Wood %d   Food %d   Stone %d   Bones %d   Faith %d   Corpses %d   Servants %d/%d   Idle %d")
+    :format(S.stock.wood, S.stock.food, S.stock.stone, S.stock.bone or 0, math.floor(S.stock.faith or 0),
+      math.floor(S.stock.corpse or 0), Villagers.population(), Buildings.popCap(), Villagers.idleAdults())
   love.graphics.print(res, w - 16 - debugFont:getWidth(res), 10)
 
   drawHordeTimer(S)
@@ -755,6 +829,8 @@ local HELP_LINES = {
   "1-9 build from the active category · B toggles build mode · Tab opens the roster.",
   "Space summons the horde early · C customs · H help · Esc pause.",
   "WASD or arrows pan · mouse wheel zooms · F3 debug.",
+  "Late game: the Coven brews potions, the Black Chapel raises Faith, the Spire delays hordes.",
+  "The Catacomb lets a necromancer raise corpses into undead warriors.",
   "",
   "FIRST STEPS",
   "1. Select a servant and right-click a resource node to gather.",
@@ -886,7 +962,7 @@ local function drawDebug(S, y0)
       S.waves.calendar.apocalypse and " (end times)" or ""),
     ("wave phase: %s"):format(S.waves.phase),
     ("enemies: %d"):format(S.enemies.n),
-    ("servants: %d / %d"):format(S.villagers.count(), Buildings.popCap()),
+    ("servants: %d / %d"):format(Villagers.population(), Buildings.popCap()),
     ("buildings: %d"):format(S.buildings.n),
     ("walls: %d"):format(S.walls.n),
     ("projectiles: %d"):format(S.projectiles.n),

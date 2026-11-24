@@ -34,6 +34,14 @@ return {
     condition = function() return Buildings.hasBuilt("altar") end,
   },
   {
+    id = "first_company", age = "blood",
+    name = "The first company",
+    desc = "Assign 3 swordsmen at a Barracks",
+    requires = { "raise_altar" },
+    condition = function(S) return S.villagers.jobCount("sword") >= 3 end,
+    progress = function(S) return math.min(S.villagers.jobCount("sword"), 3), 3 end,
+  },
+  {
     id = "first_blood", age = "blood",
     name = "First blood",
     desc = "Let 10 servants die",
@@ -57,12 +65,62 @@ return {
     progress = function(S) return math.min(S.checklist.sacrifices, 3), 3 end,
   },
   {
+    id = "coven_gathers", age = "bones",
+    name = "A coven gathers",
+    desc = "Build a Coven and employ 2 witches",
+    requires = { "blood_soil" },
+    condition = function(S)
+      return Buildings.hasBuilt("coven") and S.villagers.jobCount("witch") >= 2
+    end,
+    progress = function(S) return math.min(S.villagers.jobCount("witch"), 2), 2 end,
+  },
+  {
+    id = "dead_serve", age = "bones",
+    name = "The dead serve",
+    desc = "Build a Catacomb and employ a necromancer",
+    requires = { "blood_soil" },
+    condition = function(S)
+      return Buildings.hasBuilt("catacomb") and S.villagers.jobCount("necro") >= 1
+    end,
+  },
+  {
     id = "horde_sated", age = "bones",
     name = "The horde is sated",
     desc = "Survive the year-5 horde",
     requires = { "blood_soil" },
     condition = function(S) return S.waves.hordesSurvived >= 5 end,
     progress = function(S) return math.min(S.waves.hordesSurvived, 5), 5 end,
+  },
+  {
+    id = "bone_legion_custom", age = "chosen",
+    name = "A legion of bone",
+    desc = "Field 4 undead warriors at once",
+    requires = { "dead_serve" },
+    condition = function(S) return S.villagers.countWarriors() >= 4 end,
+    progress = function(S) return math.min(S.villagers.countWarriors(), 4), 4 end,
+  },
+  {
+    id = "chapel_sings", age = "chosen",
+    name = "The chapel sings",
+    desc = "Raise 100 Faith in the Black Chapel",
+    requires = { "horde_sated" },
+    condition = function(S) return (S.stock.faith or 0) >= 100 end,
+    progress = function(S) return math.min(S.stock.faith or 0, 100), 100 end,
+  },
+  {
+    id = "prophet_speaks", age = "chosen",
+    name = "The prophet speaks",
+    desc = "Use an omen at the Prophet's Spire",
+    requires = { "chapel_sings" },
+    condition = function(S) return S.occult and S.occult.omens >= 1 end,
+  },
+  {
+    id = "arrow_volley", age = "chosen",
+    name = "A rain of arrows",
+    desc = "Assign 3 archers at an Archery Range",
+    requires = { "first_company" },
+    condition = function(S) return S.villagers.jobCount("archer") >= 3 end,
+    progress = function(S) return math.min(S.villagers.jobCount("archer"), 3), 3 end,
   },
   {
     id = "fields_red", age = "chosen",

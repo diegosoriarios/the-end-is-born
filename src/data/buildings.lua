@@ -43,4 +43,38 @@ return {
   graveyard = { name = "Graveyard", role = "graveyard", render = "graveyard", category = "ritual", order = 8,
     hp = 180, cost = { wood = 40, stone = 30 }, buildTime = 8, age = "bones",
     bonesPerDeath = 5, raiseCost = { bone = 20 } },
+
+  -- Coven: witches brew potions that heal, hex hordes, or ward the village.
+  coven = { name = "Coven", role = "coven", render = "coven", category = "occult", order = 9,
+    hp = 180, cost = { wood = 90, stone = 40, bone = 20 }, buildTime = 12, age = "bones",
+    witchSlots = 2, color = { 0.35, 0.55, 0.38 } },
+
+  -- Black Chapel: cantors pray, generating Faith for late-game occult acts.
+  chapel = { name = "Black Chapel", role = "chapel", render = "chapel", category = "occult", order = 10,
+    hp = 320, cost = { wood = 140, stone = 100, bone = 40 }, buildTime = 16, age = "chosen",
+    prayerSlots = 3, faithRate = 0.25, color = { 0.46, 0.30, 0.56 } },
+
+  -- Prophet's Spire: a prophet can delay the next horde with an omen.
+  spire = { name = "Prophet's Spire", role = "prophecy", render = "spire", category = "occult", order = 11,
+    hp = 240, cost = { wood = 120, stone = 140, bone = 60 }, buildTime = 16, age = "chosen",
+    prophetSlots = 1, forewarnCost = 25, forewarnSeconds = 24, color = { 0.38, 0.34, 0.62 } },
+
+  -- Catacomb: a necromancer raises fallen corpses into undead warriors.
+  catacomb = { name = "Necromancer's Catacomb", role = "necro", render = "catacomb", category = "occult", order = 12,
+    hp = 260, cost = { wood = 100, stone = 80, bone = 60 }, buildTime = 16, age = "bones",
+    necroSlots = 1, warriorCap = 6, warriorCost = { bone = 15, corpse = 1 },
+    color = { 0.30, 0.42, 0.30 } },
+
+  barracks = { name = "Barracks", role = "barracks", render = "barracks", category = "military", order = 13,
+    hp = 240, cost = { wood = 80, stone = 30 }, buildTime = 10, age = "blood",
+    companySlots = 3, color = { 0.52, 0.34, 0.26 } },
+
+  archery = { name = "Archery Range", role = "archery", render = "archery", category = "military", order = 14,
+    hp = 200, cost = { wood = 90, stone = 40 }, buildTime = 10, age = "blood",
+    companySlots = 3, color = { 0.42, 0.38, 0.24 } },
+
+  catapult = { name = "Catapult", role = "tower", render = "catapult", category = "military", order = 15,
+    range = 320, fireInterval = 4.0, damage = 45, projectileSpeed = 240, splash = 70, hp = 300,
+    cost = { wood = 120, stone = 100 }, buildTime = 14, crew = 3, age = "bones",
+    color = { 0.48, 0.38, 0.26 } },
 }

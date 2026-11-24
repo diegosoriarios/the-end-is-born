@@ -1,6 +1,12 @@
 ## What’s missing
 
 > **Plan 1 status:** the shippability pass is implemented. The starting population now fits the Heart cap, help and destructive-action confirmations are in place, saves use a fallback backup with validation and visible errors, buildings can be repaired, moved, demolished, or cancelled for a refund, and the roster/idle count is available in-game.
+>
+> **Occult progression status:** the first late-game pass is implemented: **Faith**, **Coven** witches and potions, **Black Chapel** cantors, **Prophet's Spire** omens, two late research projects, three new customs, and an `--occult` harness.
+>
+> **Necromancy status:** the Catacomb, corpse economy, necromancer job, undead warrior combat, two necromancy research projects, two customs, and an `--necro` harness are implemented.
+>
+> **Military status:** Barracks swordsmen, Archery Range archers, Catapult splash artillery, three military research projects, two customs, and a `--company` harness are implemented.
 
 The core loop is playable and stable, but it is still a polished prototype rather than a finished game. The remaining gaps fall into the later buckets.
 
@@ -29,7 +35,7 @@ The core loop is playable and stable, but it is still a polished prototype rathe
 
 ### 4. Content depth and long-term play
 
-- **Thin content roster:** 5 enemy kinds, 8 buildable buildings, 6 research projects, 5 ages, 4 resources, and 11 checklist entries. Most ages are resource/sacrifice gates rather than new mechanics.
+- **Content roster is growing:** 5 enemy kinds, 15 buildable buildings, 13 research projects, 5 ages, 6 resources, and 18 checklist entries. Most ages are still resource/sacrifice gates rather than new mechanics.
 - **Enemy variety is limited:** all enemies are ground melee/ranged; there are no healers, summoners, flyers, sappers, or siege units.
 - **No building/research branching:** research is a flat list of passive projects; the only building upgrade is School → University.
 - **Villagers lack depth:** no names, traits, needs, morale, equipment, family tree, education, or meaningful childhood behavior.

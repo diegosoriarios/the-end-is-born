@@ -11,4 +11,7 @@ return {
   askEvery = 6,
   childR = 3,
   unionWorkMul = 1.15,
+  warrior = { hp = 45, damage = 9, attackInterval = 1.1, speed = 62, r = 6, detectRange = 360 },
+  swordsman = { damage = 7, attackInterval = 0.9, detectRange = 420, rallyDist = 18 },
+  archer = { damage = 5, attackInterval = 1.4, range = 260, detectRange = 360, rallyDist = 18 },
 }

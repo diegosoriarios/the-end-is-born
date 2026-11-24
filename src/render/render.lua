@@ -321,6 +321,12 @@ function Render.villagers(S)
         love.graphics.setColor(0.55, 0.75, 0.85, 0.65)
         love.graphics.circle("line", x, y, v.r + 1.5)
       end
+      if v.warrior then
+        love.graphics.setColor(0.88, 0.36, 0.32)
+        love.graphics.setLineWidth(2)
+        love.graphics.line(x + v.r, y - v.r * 0.2, x + v.r + 5, y - v.r - 5)
+        love.graphics.setLineWidth(1)
+      end
       if c and (c.chosen or Villagers.vesselId == c.id) then
         local pulse = 0.5 + 0.5 * math.sin(now * 4 + v.id)
         love.graphics.setColor(0.60, 0.20, 0.80, 0.45 + 0.35 * pulse)
@@ -518,12 +524,131 @@ local function drawGraveyard(x, y)
   love.graphics.rectangle("line", x - 14, y - 10, 28, 22, 3)
 end
 
+local function drawCoven(x, y)
+  shadow(x, y + 10, 15, 4)
+  love.graphics.setColor(0.25, 0.18, 0.15)
+  love.graphics.rectangle("fill", x - 14, y - 10, 28, 22, 3)
+  love.graphics.setColor(0.18, 0.12, 0.10)
+  love.graphics.polygon("fill", x - 17, y - 10, x, y - 22, x + 17, y - 10)
+  love.graphics.setColor(0.35, 0.55, 0.38)
+  love.graphics.circle("fill", x, y + 4, 5)
+  love.graphics.setColor(0.55, 0.95, 0.55, 0.75)
+  love.graphics.circle("fill", x, y + 1, 2)
+  love.graphics.setColor(0.15, 0.10, 0.08)
+  love.graphics.rectangle("line", x - 14, y - 10, 28, 22, 3)
+  love.graphics.setColor(0.85, 0.65, 0.25)
+  love.graphics.rectangle("fill", x - 16, y - 12, 3, 4)
+  love.graphics.rectangle("fill", x + 13, y - 12, 3, 4)
+end
+
+local function drawChapel(x, y)
+  shadow(x, y + 11, 17, 4)
+  love.graphics.setColor(0.22, 0.16, 0.26)
+  love.graphics.rectangle("fill", x - 16, y - 8, 32, 20, 3)
+  love.graphics.setColor(0.14, 0.10, 0.16)
+  love.graphics.polygon("fill", x - 20, y - 8, x, y - 26, x + 20, y - 8)
+  love.graphics.setColor(0.72, 0.38, 0.85)
+  love.graphics.rectangle("fill", x - 3, y - 18, 6, 14)
+  love.graphics.rectangle("fill", x - 9, y - 14, 18, 4)
+  love.graphics.setColor(0.18, 0.10, 0.20)
+  love.graphics.rectangle("line", x - 16, y - 8, 32, 20, 3)
+  love.graphics.setColor(1.0, 0.72, 0.38, 0.9)
+  love.graphics.circle("fill", x - 10, y + 2, 2)
+  love.graphics.circle("fill", x + 10, y + 2, 2)
+end
+
+local function drawBarracks(x, y)
+  shadow(x, y + 10, 15, 4)
+  love.graphics.setColor(0.30, 0.22, 0.16)
+  love.graphics.rectangle("fill", x - 15, y - 8, 30, 20, 3)
+  love.graphics.setColor(0.20, 0.14, 0.10)
+  love.graphics.polygon("fill", x - 18, y - 8, x, y - 22, x + 18, y - 8)
+  love.graphics.setColor(0.60, 0.48, 0.30)
+  love.graphics.rectangle("fill", x - 7, y + 2, 14, 10, 2)
+  love.graphics.setColor(0.75, 0.25, 0.22)
+  love.graphics.circle("line", x, y - 2, 3)
+  love.graphics.setColor(0.18, 0.12, 0.08)
+  love.graphics.rectangle("line", x - 15, y - 8, 30, 20, 3)
+end
+
+local function drawArchery(x, y)
+  shadow(x, y + 10, 15, 4)
+  love.graphics.setColor(0.26, 0.24, 0.16)
+  love.graphics.rectangle("fill", x - 15, y - 6, 30, 18, 3)
+  love.graphics.setColor(0.16, 0.14, 0.10)
+  love.graphics.polygon("fill", x - 17, y - 6, x, y - 18, x + 17, y - 6)
+  love.graphics.setColor(0.78, 0.60, 0.30)
+  love.graphics.arc("line", x, y - 2, 8, -math.pi / 2, math.pi / 2)
+  love.graphics.line(x + 8, y - 10, x + 8, y + 6)
+  love.graphics.setColor(0.72, 0.32, 0.25)
+  love.graphics.rectangle("fill", x - 2, y - 10, 2, 16)
+  love.graphics.setColor(0.16, 0.14, 0.10)
+  love.graphics.rectangle("line", x - 15, y - 6, 30, 18, 3)
+end
+
+local function drawCatapult(x, y)
+  shadow(x, y + 10, 16, 4)
+  love.graphics.setColor(0.30, 0.20, 0.12)
+  love.graphics.rectangle("fill", x - 16, y + 1, 32, 8, 3)
+  love.graphics.setColor(0.48, 0.34, 0.18)
+  love.graphics.setLineWidth(4)
+  love.graphics.line(x - 10, y + 2, x + 4, y - 18)
+  love.graphics.setColor(0.60, 0.60, 0.62)
+  love.graphics.circle("fill", x - 10, y + 2, 4)
+  love.graphics.setColor(0.40, 0.28, 0.16)
+  love.graphics.rectangle("fill", x + 5, y - 16, 8, 7, 2)
+  love.graphics.setLineWidth(1)
+  love.graphics.setColor(0.14, 0.10, 0.08)
+  love.graphics.rectangle("line", x - 16, y + 1, 32, 8, 3)
+end
+
+local function drawCatacomb(x, y)
+  shadow(x, y + 10, 16, 4)
+  love.graphics.setColor(0.18, 0.15, 0.16)
+  love.graphics.rectangle("fill", x - 16, y - 8, 32, 20, 3)
+  love.graphics.setColor(0.10, 0.08, 0.09)
+  love.graphics.polygon("fill", x - 19, y - 8, x, y - 23, x + 19, y - 8)
+  love.graphics.setColor(0.12, 0.10, 0.12)
+  love.graphics.rectangle("fill", x - 5, y - 4, 10, 16, 2)
+  love.graphics.setColor(0.55, 0.85, 0.55)
+  love.graphics.circle("fill", x, y - 8, 2)
+  love.graphics.setColor(0.30, 0.50, 0.32, 0.8)
+  love.graphics.circle("line", x, y - 8, 4)
+  love.graphics.setColor(0.14, 0.11, 0.14)
+  love.graphics.rectangle("line", x - 16, y - 8, 32, 20, 3)
+  love.graphics.setColor(0.70, 0.58, 0.38)
+  love.graphics.rectangle("fill", x - 14, y - 10, 28, 2)
+end
+
+local function drawSpire(x, y)
+  shadow(x, y + 10, 12, 4)
+  love.graphics.setColor(0.20, 0.17, 0.28)
+  love.graphics.rectangle("fill", x - 10, y - 12, 20, 24, 3)
+  love.graphics.setColor(0.12, 0.09, 0.16)
+  love.graphics.polygon("fill", x - 14, y - 12, x, y - 30, x + 14, y - 12)
+  love.graphics.setColor(0.75, 0.55, 0.95)
+  love.graphics.circle("fill", x, y - 4, 4)
+  love.graphics.setColor(0.95, 0.82, 0.45)
+  love.graphics.circle("fill", x, y - 4, 1.5)
+  love.graphics.setColor(0.15, 0.12, 0.20)
+  love.graphics.rectangle("line", x - 10, y - 12, 20, 24, 3)
+  love.graphics.setColor(0.55, 0.40, 0.75)
+  love.graphics.rectangle("fill", x - 12, y + 8, 24, 4, 1)
+end
+
 -- render key (from data) -> drawer; anything missing uses drawGeneric.
 local RENDERERS = {
   house = drawHouse,
   altar = drawAltar,
   farm = drawFarm,
   graveyard = drawGraveyard,
+  coven = drawCoven,
+  chapel = drawChapel,
+  spire = drawSpire,
+  catacomb = drawCatacomb,
+  barracks = drawBarracks,
+  archery = drawArchery,
+  catapult = drawCatapult,
   arrow_tower = function(x, y) drawTower(x, y, false) end,
   ballista = function(x, y) drawTower(x, y, true) end,
 }
@@ -550,6 +675,18 @@ function Render.buildings(S)
         crewPips(x, y + half + 7, B.crewCount[i], B.maxCrew[i])
       elseif d.role == "research" then
         crewPips(x, y + 18, B.researchers[i] or 0, d.researchSlots or 0)
+      elseif d.role == "chapel" then
+        crewPips(x, y + 18, Villagers.countAt("pray", i), d.prayerSlots or 0)
+      elseif d.role == "coven" then
+        crewPips(x, y + 18, Villagers.countAt("witch", i), d.witchSlots or 0)
+      elseif d.role == "prophecy" then
+        crewPips(x, y + 18, Villagers.countAt("prophet", i), d.prophetSlots or 0)
+      elseif d.role == "necro" then
+        crewPips(x, y + 18, Villagers.countAt("necro", i), d.necroSlots or 0)
+      elseif d.role == "barracks" then
+        crewPips(x, y + 18, Villagers.countAt("sword", i), d.companySlots or 0)
+      elseif d.role == "archery" then
+        crewPips(x, y + 18, Villagers.countAt("archer", i), d.companySlots or 0)
       end
       if B.flash[i] > 0 then
         local half = d.role == "tower" and ((d.render == "ballista") and 13 or 12) or 14

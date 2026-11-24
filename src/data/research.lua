@@ -20,4 +20,25 @@ return {
 
   bloody_rites = { name = "Bloody Rites", desc = "+25% tower damage", age = "chosen", tier = 3,
     cost = { wood = 100, stone = 60 }, time = 40, effect = { towerDamage = 0.25 } },
+
+  witchcraft = { name = "Witchcraft", desc = "+50% coven brewing speed", age = "chosen", tier = 3,
+    cost = { wood = 80, bone = 40 }, time = 36, effect = { brewSpeed = 0.5 } },
+
+  liturgy = { name = "Dark Liturgy", desc = "+30% Faith from cantors", age = "chosen", tier = 3,
+    cost = { stone = 90, bone = 30 }, time = 36, effect = { faithRate = 0.3 } },
+
+  bone_legion = { name = "Bone Legion", desc = "+2 undead warrior cap", age = "bones", tier = 2,
+    cost = { bone = 60 }, time = 32, effect = { warriorCap = 2 } },
+
+  grave_might = { name = "Grave Might", desc = "+25% undead warrior damage", age = "chosen", tier = 3,
+    cost = { bone = 80, stone = 40 }, time = 36, effect = { undeadDamage = 0.25 } },
+
+  sword_drills = { name = "Sword Drills", desc = "+25% swordsman damage", age = "blood", tier = 1,
+    cost = { wood = 50, stone = 15 }, time = 24, effect = { swordDamage = 0.25 } },
+
+  fletching = { name = "Fletching", desc = "+25% archer damage", age = "blood", tier = 1,
+    cost = { wood = 45 }, time = 24, effect = { archerDamage = 0.25 } },
+
+  siege_engines = { name = "Siege Engines", desc = "+25% catapult damage", age = "bones", tier = 2,
+    cost = { wood = 90, stone = 70 }, time = 36, effect = { catapultDamage = 0.25 } },
 }

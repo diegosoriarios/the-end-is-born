@@ -103,7 +103,9 @@ local function decode(s)
     while pos <= len and s:sub(pos, pos):match("[%d%.eE%+%-]") do
       pos = pos + 1
     end
-    return tonumber(s:sub(start, pos - 1))
+    local n = tonumber(s:sub(start, pos - 1))
+    if not n then error("invalid number") end
+    return n
   end
 
   parseValue = function()

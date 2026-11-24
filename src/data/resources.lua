@@ -3,7 +3,9 @@ return {
   food = { label = "Food" },
   stone = { label = "Stone" },
   bone = { label = "Bones" },
-  starting = { wood = 40, food = 30, stone = 40, bone = 0 },
+  faith = { label = "Faith" },
+  corpse = { label = "Corpses" },
+  starting = { wood = 40, food = 30, stone = 40, bone = 0, faith = 0, corpse = 0 },
   carryCap = 5,
   gatherInterval = 0.9,
 }

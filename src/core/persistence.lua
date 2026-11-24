@@ -13,6 +13,7 @@ local Nodes = require("src.sim.nodes")
 local Checklist = require("src.sim.checklist")
 local Ages = require("src.sim.ages")
 local Research = require("src.sim.research")
+local Occult = require("src.sim.occult")
 local Flow = require("src.sim.flowfield")
 
 local Persistence = {}
@@ -35,7 +36,8 @@ function Persistence.snapshot(S)
     year = cal.year, month = cal.month, t = cal.t,
     epoch = cal.epoch, apocalypse = cal.apocalypse, hordeDue = cal.hordeDue,
   }
-  snap.stock = { wood = S.stock.wood, food = S.stock.food, stone = S.stock.stone, bone = S.stock.bone or 0 }
+  snap.stock = { wood = S.stock.wood, food = S.stock.food, stone = S.stock.stone, bone = S.stock.bone or 0,
+    faith = S.stock.faith or 0, corpse = S.stock.corpse or 0 }
   snap.village = { hp = S.village.hp, maxHp = S.village.maxHp }
   snap.camera = { x = Camera.x, y = Camera.y, zoom = Camera.zoom }
 
@@ -77,7 +79,8 @@ function Persistence.snapshot(S)
       buildTarget = v.buildTarget, building = v.building, altar = v.altar,
       ritual = v.ritual, mob = v.mob,
       timer = v.timer, wx = v.wx, wy = v.wy, age = v.age, growLeft = v.growLeft,
-      undead = v.undead, confined = v.confined,
+      undead = v.undead, warrior = v.warrior, guardX = v.guardX, guardY = v.guardY,
+      confined = v.confined,
     }
   end
   snap.villagers = vl
@@ -114,7 +117,7 @@ function Persistence.snapshot(S)
   for i = 1, Projectiles.n do
     pl[i] = {
       x = Projectiles.x[i], y = Projectiles.y[i], vx = Projectiles.vx[i], vy = Projectiles.vy[i],
-      damage = Projectiles.damage[i], life = Projectiles.life[i],
+      damage = Projectiles.damage[i], life = Projectiles.life[i], splash = Projectiles.splash[i],
     }
   end
   snap.projectiles = pl
@@ -137,6 +140,7 @@ function Persistence.snapshot(S)
   }
   snap.age = Ages.current
   snap.research = Research.ids()
+  snap.occult = Occult.snapshot()
 
   local w = S.waves
   local tl = {}
@@ -148,6 +152,7 @@ function Persistence.snapshot(S)
   snap.waves = {
     phase = w.phase, number = w.number, apocCount = w.apocCount,
     hordesSurvived = w.hordesSurvived, clock = w.clock, ti = w.ti, bossKind = w.bossKind,
+    hexMul = w.hexMul,
   }
   return snap
 end
@@ -171,6 +176,8 @@ function Persistence.restore(S, snap)
   S.stock.food = snap.stock.food
   S.stock.stone = snap.stock.stone
   S.stock.bone = snap.stock.bone or 0
+  S.stock.faith = snap.stock.faith or 0
+  S.stock.corpse = snap.stock.corpse or 0
   S.village.hp = snap.village.hp
   S.village.maxHp = snap.village.maxHp
   Camera.x, Camera.y, Camera.zoom = snap.camera.x, snap.camera.y, snap.camera.zoom
@@ -181,6 +188,7 @@ function Persistence.restore(S, snap)
   Checklist.load(snap.checklist.ids, snap.checklist.sacrifices, snap.checklist.burns)
   Ages.load(snap.age)
   Research.load(snap.research)
+  Occult.load(snap.occult)
   Enemies.load(snap.enemies, snap.kills)
   Projectiles.load(snap.projectiles, snap.projectileHits)
   EnemyShots.load(snap.enemyShots, snap.shotHits)
@@ -194,6 +202,7 @@ function Persistence.restore(S, snap)
   w.clock = snap.waves.clock
   w.ti = snap.waves.ti
   w.bossKind = snap.waves.bossKind
+  w.hexMul = snap.waves.hexMul
   w.timeline = snap.timeline
   w.pvKey = nil
   Flow.rebake(S.villageCells)
@@ -215,6 +224,9 @@ function Persistence.validate(snap)
     if type(snap[required[i]]) ~= "table" then return false end
   end
   if snap.research ~= nil and type(snap.research) ~= "table" then return false end
+  if snap.occult ~= nil and type(snap.occult) ~= "table" then return false end
+  if snap.stock.faith ~= nil and type(snap.stock.faith) ~= "number" then return false end
+  if snap.stock.corpse ~= nil and type(snap.stock.corpse) ~= "number" then return false end
   if type(snap.calendar.year) ~= "number" or type(snap.calendar.month) ~= "number" then return false end
   if type(snap.stock.wood) ~= "number" or type(snap.stock.food) ~= "number"
     or type(snap.stock.stone) ~= "number" then return false end

@@ -82,6 +82,7 @@ local function compact()
   local i = 1
   while i <= E.n do
     if E.hp[i] <= 0 then
+      if Enemies.onDeath then Enemies.onDeath(KINDS[E.kind[i]], E.x[i], E.y[i]) end
       Particles.blood(E.x[i], E.y[i], 3)
       if love.math.random() < 0.5 then Audio.play("squelch") end
       local last = E.n

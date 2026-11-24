@@ -12,6 +12,7 @@ local Villagers = require("src.sim.villagers")
 local Checklist = require("src.sim.checklist")
 local Ages = require("src.sim.ages")
 local Research = require("src.sim.research")
+local Occult = require("src.sim.occult")
 local Stats = require("src.sim.stats")
 local Nodes = require("src.sim.nodes")
 local Flow = require("src.sim.flowfield")
@@ -27,6 +28,12 @@ local vData = require("src.data.villagers")
 local buildingData = require("src.data.buildings")
 
 local State = {}
+
+State.CORPSE_CAP = 40
+
+function State.addCorpse(n)
+  State.stock.corpse = math.min(State.CORPSE_CAP, (State.stock.corpse or 0) + (n or 1))
+end
 
 function State.canAfford(cost)
   if not cost then return true end
@@ -121,6 +128,8 @@ function State.reset()
     food = resData.starting.food,
     stone = resData.starting.stone,
     bone = resData.starting.bone or 0,
+    faith = resData.starting.faith or 0,
+    corpse = resData.starting.corpse or 0,
   }
   State.village = Village.new(Grid.pixelWidth() / 2, Grid.pixelHeight() / 2)
   State.enemies = Enemies
@@ -134,9 +143,11 @@ function State.reset()
   State.flow = Flow
   State.waves = Waves.new()
   State.checklist = Checklist
+  State.occult = Occult
   Checklist.reset()
   Ages.reset()
   Research.reset()
+  Occult.reset()
   Villagers.onSacrificed = function()
     Checklist.sacrifices = Checklist.sacrifices + 1
   end
@@ -150,6 +161,7 @@ function State.reset()
     end
   end
   Villagers.onDeath = function()
+    State.addCorpse(1)
     if not Buildings.hasRole("graveyard") then return end
     State.stock.bone = (State.stock.bone or 0) + (buildingData.graveyard.bonesPerDeath or 0)
     for i = 1, Buildings.n do
@@ -159,8 +171,14 @@ function State.reset()
       end
     end
   end
+  Villagers.onUndeadDeath = function(v)
+    if v and v.warrior then State.addCorpse(1) end
+  end
   Villagers.onNotice = function(text, sub)
     Checklist.notice(text, sub)
+  end
+  Enemies.onDeath = function(kind)
+    State.addCorpse(kind == "behemoth" and 3 or 1)
   end
   State.ending = nil
   State.stats = { simMs = 0, drawMs = 0, frameMs = 0, stepMs = 0 }
@@ -240,6 +258,23 @@ function State.reset()
   elseif love.filesystem.getInfo("ux.flag") then
     State.ux = 10
     State.uxAction = 6
+  elseif love.filesystem.getInfo("occult.flag") then
+    State.occ = 10
+    State.occAction = 6
+  elseif love.filesystem.getInfo("necro.flag") then
+    State.necro = 40
+    State.necroAction = 34
+    State.necroPhase = "setup"
+    State.necroWarrior = nil
+    State.necroEnemy = nil
+    State.necroCorpse = 0
+  elseif love.filesystem.getInfo("company.flag") then
+    State.company = 70
+    State.companyAction = 60
+    State.companyPhase = "setup"
+    State.companyEnemy = nil
+    State.companySword = nil
+    State.companyArcher = nil
   elseif love.filesystem.getInfo("smoke.flag") then
     State.smoke = 2600
     State.smokeAction = 2570
@@ -262,7 +297,7 @@ function State.reset()
     State.lifePhase = "setup"
     State.lifeGestate = nil
   end
-  State.harness = (State.smoke or State.stress or State.stress2 or State.test or State.life or State.menu or State.shot or State.save or State.content or State.ages or State.research or State.farm or State.grave or State.war or State.assign or State.path or State.spit or State.pair or State.ux) and true or false
+  State.harness = (State.smoke or State.stress or State.stress2 or State.test or State.life or State.menu or State.shot or State.save or State.content or State.ages or State.research or State.farm or State.grave or State.war or State.assign or State.path or State.spit or State.pair or State.ux or State.occ or State.necro or State.company) and true or false
   State.paused = false
   State._savedYear = State.waves.calendar.year
   State._pendingSave = false
@@ -479,6 +514,7 @@ local function saveUpdate()
     v.hp, v.maxHp = 1e9, 1e9
     State.stock.wood, State.stock.food = 777, 555
     State.stock.bone = 42
+    State.stock.corpse = 13
     local hx, hy = Grid.worldToTile(v.x + 4 * Grid.TILE, v.y)
     local house = Buildings.place(hx, hy, "house", true)
     local ax, ay = Grid.worldToTile(v.x, v.y + 4 * Grid.TILE)
@@ -492,6 +528,7 @@ local function saveUpdate()
     Stats.apply(Research.def("sharp_bolts").effect)
     Villagers.bindCouple(house)
     Villagers.choose(house)
+    Villagers.spawnUndeadWarrior(v.x + 5 * Grid.TILE, v.y, v.x + 5 * Grid.TILE, v.y)
     State.waves.phase = "wave"
     State.waves.clock = 12.5
     State.waves.ti = 3
@@ -513,8 +550,8 @@ local function saveUpdate()
       buildings = Buildings.n, wood = State.stock.wood, couples = #Villagers.couples,
       year = State.waves.calendar.year, month = State.waves.calendar.month,
       villagers = #Villagers.list, nodes = #Nodes.list,
-      bone = State.stock.bone, tower = tower, grave = grave,
-      crewCount = Buildings.crewCount[tower], graveCount = 7,
+      bone = State.stock.bone, corpse = State.stock.corpse, tower = tower, grave = grave,
+      crewCount = Buildings.crewCount[tower], graveCount = 7, warriorCount = Villagers.countWarriors(),
       phase = State.waves.phase, clock = State.waves.clock, ti = State.waves.ti,
       enemies = Enemies.n, projectiles = Projectiles.n, shots = EnemyShots.n,
       enemyKind = Enemies.n > 0 and Enemies.KINDS[Enemies.kind[1]] or "",
@@ -539,7 +576,7 @@ local function saveUpdate()
       buildings = Buildings.n, wood = State.stock.wood, couples = #Villagers.couples,
       year = State.waves.calendar.year, month = State.waves.calendar.month,
       villagers = #Villagers.list, nodes = #Nodes.list,
-      bone = State.stock.bone,
+      bone = State.stock.bone, corpse = State.stock.corpse, warriorCount = Villagers.countWarriors(),
       phase = State.waves.phase, clock = State.waves.clock, ti = State.waves.ti,
       enemies = Enemies.n, projectiles = Projectiles.n, shots = EnemyShots.n,
       enemyKind = Enemies.n > 0 and Enemies.KINDS[Enemies.kind[1]] or "",
@@ -552,6 +589,7 @@ local function saveUpdate()
     local researchOk = Research.has("sharp_bolts") and Stats.value("towerDamage") > 1.0
     local actorsOk = a.enemies == b.enemies and a.projectiles == b.projectiles and a.shots == b.shots
       and a.enemyKind == b.enemyKind
+    local warriorOk = a.warriorCount == b.warriorCount
     local waveOk = a.phase == b.phase and math.abs(a.clock - b.clock) < 1e-6 and a.ti == b.ti
       and a.mobilized == b.mobilized
     local mobOk = false
@@ -562,7 +600,7 @@ local function saveUpdate()
     end
     local match = ok and a.buildings == b.buildings and a.wood == b.wood and a.couples == b.couples
       and a.year == b.year and a.month == b.month and a.villagers == b.villagers and a.nodes == b.nodes
-      and a.bone == b.bone and crewOk and graveOk and researchOk and actorsOk and waveOk and mobOk
+      and a.bone == b.bone and a.corpse == b.corpse and warriorOk and crewOk and graveOk and researchOk and actorsOk and waveOk and mobOk
     local backupOk = false
     if match then
       local snap = Persistence.snapshot(State)
@@ -574,11 +612,11 @@ local function saveUpdate()
       end
     end
     match = match and backupOk
-    print(("[save] loaded=%s after: b=%d wood=%d bone=%d couples=%d y=%d m=%d villagers=%d nodes=%d phase=%s clock=%.1f ti=%d actors=%d/%d/%d crew=%s grave=%s research=%s actorsOk=%s waveOk=%s mobOk=%s backup=%s match=%s")
+    print(("[save] loaded=%s after: b=%d wood=%d bone=%d couples=%d y=%d m=%d villagers=%d nodes=%d phase=%s clock=%.1f ti=%d actors=%d/%d/%d crew=%s grave=%s research=%s actorsOk=%s waveOk=%s mobOk=%s warrior=%s backup=%s match=%s")
       :format(tostring(ok), a.buildings, a.wood, a.bone, a.couples, a.year, a.month, a.villagers,
         a.nodes, a.phase, a.clock, a.ti, a.enemies, a.projectiles, a.shots,
         tostring(crewOk), tostring(graveOk), tostring(researchOk),
-        tostring(actorsOk), tostring(waveOk), tostring(mobOk), tostring(backupOk), tostring(match)))
+        tostring(actorsOk), tostring(waveOk), tostring(mobOk), tostring(warriorOk), tostring(backupOk), tostring(match)))
     love.event.quit()
     State.save = nil
   end
@@ -1013,6 +1051,30 @@ local function pairUpdate()
   State.pair = nil
 end
 
+function State.warriorCap()
+  local cap = 0
+  for i = 1, Buildings.n do
+    if Buildings.built[i] and Buildings.role[i] == "necro" then
+      cap = cap + (buildingData[Buildings.kind[i]].warriorCap or 0)
+    end
+  end
+  return cap + Stats.bonus("warriorCap")
+end
+
+function State.raiseWarrior(b)
+  if not b or b > Buildings.n or not Buildings.built[b] or Buildings.role[b] ~= "necro" then return false end
+  if Villagers.countAt("necro", b) <= 0 then return false end
+  if Villagers.countWarriors() >= State.warriorCap() then return false end
+  local d = buildingData[Buildings.kind[b]]
+  local cost = d.warriorCost
+  if not cost or not State.canAfford(cost) then return false end
+  pay(cost)
+  Villagers.spawnUndeadWarrior(Buildings.x[b], Buildings.y[b], Buildings.x[b], Buildings.y[b])
+  Audio.play("ritual")
+  Checklist.notice("THE DEAD RISE", "an undead warrior joins the legion")
+  return true
+end
+
 function State.repairBuilding(i)
   if not i or i > Buildings.n or not Buildings.built[i] then return false end
   local cost = Buildings.repairCost(i)
@@ -1078,6 +1140,169 @@ local function uxUpdate()
   if State.ux <= 0 then
     love.event.quit()
     State.ux = nil
+  end
+end
+
+local function occultUpdate()
+  if State.occAction and State.occ == State.occAction then
+    State.stock.wood, State.stock.stone, State.stock.bone = 1000, 1000, 200
+    State.stock.faith = 100
+    local v = State.village
+    local function place(dx, dy, kind)
+      local gx, gy = Grid.worldToTile(v.x + dx * Grid.TILE, v.y + dy * Grid.TILE)
+      return Buildings.place(gx, gy, kind, true)
+    end
+    local coven = place(6, 0, "coven")
+    local chapel = place(6, 3, "chapel")
+    local spire = place(6, -3, "spire")
+    local witchA = Villagers.assignSpecial(coven, "witch")
+    local witchB = Villagers.assignSpecial(coven, "witch")
+    local cantor = Villagers.assignSpecial(chapel, "pray")
+    local prophet = Villagers.assignSpecial(spire, "prophet")
+    local wounded
+    for i = 1, #Villagers.list do
+      local x = Villagers.list[i]
+      if not x.dead and not x.undead then wounded = x break end
+    end
+    if wounded then wounded.hp = 1 end
+    State.occult.charges = 2
+    local blood = State.occult.usePotion("blood", State)
+    local healed = wounded and wounded.hp == wounded.maxHp
+    local hex = State.occult.usePotion("hex", State)
+    local hexOk = hex and State.waves.hexMul ~= nil
+    State.waves.calendar.t = 20
+    local t0 = State.waves.calendar.t
+    local forewarn = State.occult.forewarn(State)
+    local forewarnOk = forewarn and State.occult.omens >= 1 and State.stock.faith < 100
+      and State.waves.calendar.t <= t0
+    local pass = witchA and witchB and cantor and prophet and blood and healed and hexOk and forewarnOk
+      and State.occult.faithRateAt(chapel) > 0
+    print(("[occult] coven=%d chapel=%d spire=%d witches=%d cantors=%d prophet=%d faithRate=%.2f blood=%s hex=%s forewarn=%s pass=%s")
+      :format(coven, chapel, spire, Villagers.jobCount("witch"), Villagers.jobCount("pray"),
+        Villagers.jobCount("prophet"), State.occult.faithRateAt(chapel),
+        tostring(healed), tostring(hexOk), tostring(forewarnOk), tostring(pass)))
+    State.occAction = nil
+  end
+  if State.occ <= 0 then
+    love.event.quit()
+    State.occ = nil
+  end
+end
+
+local function necroUpdate()
+  if State.necroAction and State.necro == State.necroAction then
+    State.stock.wood, State.stock.stone, State.stock.bone = 1000, 1000, 300
+    State.stock.corpse = 10
+    local v = State.village
+    local gx, gy = Grid.worldToTile(v.x + 6 * Grid.TILE, v.y)
+    local catacomb = Buildings.place(gx, gy, "catacomb", true)
+    local necro = Villagers.assignSpecial(catacomb, "necro")
+    local raised = State.raiseWarrior(catacomb)
+    local warrior = Villagers.list[#Villagers.list]
+    local cap = State.warriorCap()
+    local e = Enemies.spawn(v.x + 8 * Grid.TILE, v.y, "grunt", 1)
+    Enemies.speed[e] = 0
+    Enemies.hp[e] = 1
+    if warrior then
+      warrior.x, warrior.y = v.x + 7 * Grid.TILE, v.y
+      warrior.guardX, warrior.guardY = warrior.x, warrior.y
+    end
+    State.necroWarrior = warrior
+    State.necroEnemy = e
+    State.necroCorpse = State.stock.corpse
+    State.necroPhase = "fight"
+    print(("[necro] catacomb=%d necro=%s raised=%s warriors=%d cap=%d")
+      :format(catacomb, tostring(necro), tostring(raised), Villagers.countWarriors(), cap))
+    State.necroAction = nil
+  end
+  if State.necroPhase == "fight" then
+    local e = State.necroEnemy
+    if e and e > Enemies.n then
+      local corpseOk = State.stock.corpse > State.necroCorpse
+      local saveOk = Save.decode(Save.encode(Persistence.snapshot(State))) ~= nil
+      local pass = Villagers.countWarriors() == 1 and corpseOk and saveOk
+      print(("[necro] warrior=%s enemyDown=true corpses=%d corpseHook=%s save=%s phase=%s pass=%s")
+        :format(tostring(State.necroWarrior ~= nil and not State.necroWarrior.dead), State.stock.corpse,
+          tostring(corpseOk), tostring(saveOk), tostring(State.necroPhase), tostring(pass)))
+      love.event.quit()
+      State.necro = nil
+    end
+  end
+  if State.necro and State.necro <= 0 then
+    print(("[necro] TIMEOUT phase=%s warriors=%d enemy=%d")
+      :format(tostring(State.necroPhase), Villagers.countWarriors(), Enemies.n))
+    love.event.quit()
+    State.necro = nil
+  end
+end
+
+local function companyUpdate()
+  if State.companyAction and State.company == State.companyAction then
+    State.stock.wood, State.stock.stone = 2000, 2000
+    local v = State.village
+    local function place(dx, dy, kind)
+      local gx, gy = Grid.worldToTile(v.x + dx * Grid.TILE, v.y + dy * Grid.TILE)
+      return Buildings.place(gx, gy, kind, true)
+    end
+    local barracks = place(6, 0, "barracks")
+    local archery = place(6, 3, "archery")
+    local catapult = place(6, -3, "catapult")
+    for _ = 1, 3 do Villagers.spawn(v.x, v.y, "m", 0) end
+    local swords, archers, crew = 0, 0, 0
+    for _ = 1, 3 do if Villagers.assignSpecial(barracks, "sword") then swords = swords + 1 end end
+    for _ = 1, 3 do if Villagers.assignSpecial(archery, "archer") then archers = archers + 1 end end
+    for _ = 1, 3 do if Villagers.assignCrew(catapult) then crew = crew + 1 end end
+    local swordV, archerV
+    for i = 1, #Villagers.list do
+      local x = Villagers.list[i]
+      if x.job == "sword" and not swordV then swordV = x end
+      if x.job == "archer" and not archerV then archerV = x end
+    end
+    if swordV then
+      swordV.x, swordV.y = Buildings.x[barracks] - 10, Buildings.y[barracks]
+      swordV.path = nil
+    end
+    if archerV then
+      archerV.x, archerV.y = Buildings.x[archery] - 10, Buildings.y[archery]
+      archerV.path = nil
+    end
+    local ein = Enemies.spawn(v.x + 6 * Grid.TILE + 20, v.y, "grunt", 1)
+    local earch = Enemies.spawn(v.x + 7 * Grid.TILE, v.y + 3 * Grid.TILE, "grunt", 1)
+    local ecat = Enemies.spawn(v.x + 9 * Grid.TILE, v.y - 3 * Grid.TILE, "grunt", 1)
+    Enemies.speed[ein], Enemies.speed[earch], Enemies.speed[ecat] = 0, 0, 0
+    Enemies.hp[ein], Enemies.hp[earch], Enemies.hp[ecat] = 100, 100, 100
+    State.companyEnemy = { ein, earch, ecat }
+    State.companySword = swordV
+    State.companyArcher = archerV
+    State.companyCounts = { swords = swords, archers = archers, crew = crew }
+    State.companyPhase = "fight"
+    print(("[company] barracks=%d archery=%d catapult=%d swords=%d archers=%d crew=%d")
+      :format(barracks, archery, catapult, swords, archers, crew))
+    State.companyAction = nil
+  end
+  if State.companyPhase == "fight" then
+    State.companyT = (State.companyT or 0) + 1
+    if State.companyT >= 45 then
+      local c = State.companyCounts
+      local enemyHp = State.companyEnemy and State.companyEnemy[1] <= Enemies.n and Enemies.hp[State.companyEnemy[1]] or 0
+      local swordOk = enemyHp < 100
+      local archerOk = Projectiles.hits > 0
+      local catapultOk = Towers.shots > 0
+      local pass = c.swords == 3 and c.archers == 3 and c.crew == 3 and swordOk and archerOk and catapultOk
+      print(("[company] swords=%d archers=%d crew=%d shots=%d hits=%d enemyHp=%d sword=%s archer=%s catapult=%s pass=%s")
+        :format(c.swords, c.archers, c.crew, Towers.shots, Projectiles.hits, enemyHp,
+          tostring(swordOk), tostring(archerOk), tostring(catapultOk), tostring(pass)))
+      love.event.quit()
+      State.company = nil
+    end
+  end
+  if State.company and State.company <= 0 then
+    print(("[company] TIMEOUT phase=%s swords=%d archers=%d crew=%d shots=%d hits=%d")
+      :format(tostring(State.companyPhase), State.companyCounts and State.companyCounts.swords or 0,
+        State.companyCounts and State.companyCounts.archers or 0, State.companyCounts and State.companyCounts.crew or 0,
+        Towers.shots, Projectiles.hits))
+    love.event.quit()
+    State.company = nil
   end
 end
 
@@ -1194,6 +1419,21 @@ function State.update(dt)
     uxUpdate()
     if not State.ux or State.ux <= 0 then return end
   end
+  if State.occ then
+    State.occ = State.occ - 1
+    occultUpdate()
+    if not State.occ or State.occ <= 0 then return end
+  end
+  if State.necro then
+    State.necro = State.necro - 1
+    necroUpdate()
+    if not State.necro or State.necro <= 0 then return end
+  end
+  if State.company then
+    State.company = State.company - 1
+    companyUpdate()
+    if not State.company or State.company <= 0 then return end
+  end
   if State.mode ~= "playing" then return end
   local stepT0 = love.timer.getTime()
   State.hash:rebuild(Enemies)
@@ -1206,6 +1446,7 @@ function State.update(dt)
   Villagers.update(dt, State)
   Ages.update(dt, State)
   Research.update(dt, State)
+  Occult.update(dt, State)
   Checklist.update(dt, State)
   Nodes.update(dt)
   Walls.update(dt)
