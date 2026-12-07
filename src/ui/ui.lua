@@ -9,6 +9,7 @@ local Ages = require("src.sim.ages")
 local Research = require("src.sim.research")
 local Military = require("src.sim.military")
 local Constructs = require("src.sim.constructs")
+local Rites = require("src.sim.rites")
 local Occult = require("src.sim.occult")
 local Particles = require("src.fx.particles")
 local Audio = require("src.audio.audio")
@@ -138,7 +139,12 @@ local function rosterLabel(v)
   elseif v.sex == "m" then role = "Man"
   else role = "Woman" end
   local status = v.confined and "Confined" or Villagers.jobLabel(v)
-  return ("%s %d · %s · %d/%d"):format(role, v.id, status, math.ceil(v.hp), v.maxHp)
+  local label = role
+  if not v.construct and not v.undead then
+    local trait = Villagers.traitLabel(v)
+    label = (v.name or role) .. (trait and (" [" .. trait .. "]") or "")
+  end
+  return ("%s · %s · %d/%d"):format(label, status, math.ceil(v.hp), v.maxHp)
 end
 
 local function buildTabs(S)
@@ -206,11 +212,17 @@ local function buildRoster(S)
   local y = ROSTER_Y + 34
   for i = 1, #rows do
     local v = rows[i]
+    local active = S.selection and S.selection.villager == v
+    if not active and S.selectedUnits then
+      for k = 1, #S.selectedUnits do
+        if S.selectedUnits[k] == v then active = true break end
+      end
+    end
     buttons[#buttons + 1] = {
       x = ROSTER_X + 8, y = y + (i - 1) * ROSTER_ROW, w = ROSTER_W - 16, h = ROSTER_ROW - 3,
       label = rosterLabel(v),
       rosterVillager = v,
-      active = S.selection and S.selection.villager == v,
+      active = active,
     }
   end
 end
@@ -257,8 +269,10 @@ local function buildActions(S)
     if v.warrior then
       actionTitle = ("Undead Warrior — %s · hp %d/%d"):format(v.state or "guarding", math.ceil(v.hp), v.maxHp)
     elseif v.soldier then
-      actionTitle = ("Brainwashed %s — %s · hp %d/%d")
-        :format(v.unitKind == "archer" and "Archer" or "Swordsman", v.state or "drilling",
+      local trait = Villagers.traitLabel(v)
+      actionTitle = ("Brainwashed %s — %s%s · hp %d/%d")
+        :format(v.unitKind == "archer" and "Archer" or "Swordsman",
+          v.name or "recruit", trait and (" [" .. trait .. "]") or "", v.state or "drilling",
           math.ceil(v.hp), v.maxHp)
       act("Release into the flock", { releaseSoldier = v }, Villagers.population() >= Buildings.popCap())
     elseif v.construct then
@@ -270,7 +284,9 @@ local function buildActions(S)
       if v.age == "child" then
         actionTitle = ("Child — grows up in %d months"):format(math.max(0, v.growLeft))
       else
-        actionTitle = ("Servant — %s"):format(Villagers.jobLabel(v))
+        local trait = Villagers.traitLabel(v)
+        actionTitle = ("%s — %s%s"):format(v.name or "Servant", Villagers.jobLabel(v),
+          trait and (" [" .. trait .. "]") or "")
         if c then
           if not c.fertile then
             actionTitle = actionTitle .. " · devoted (+15% work)"
@@ -411,6 +427,10 @@ local function buildActions(S)
         act("Train Fired Golem (" .. costLabel(d.firedGolemCost) .. ")", { trainGolem = bi, golemKind = "fired_golem" },
           not Constructs.canTrain(S, bi, "fired_golem"))
       end
+    elseif Buildings.role[bi] == "grove" then
+      actionTitle = "Forester's Grove — renewable wood"
+    elseif Buildings.role[bi] == "quarry" then
+      actionTitle = "Quarry — renewable stone"
     elseif Buildings.role[bi] == "claypit" then
       actionTitle = "Clay Pit — renewable clay"
     elseif Buildings.role[bi] == "idol" then
@@ -456,15 +476,31 @@ local function buildActions(S)
         necros == 0 or warriors >= cap or not S.canAfford(cost))
     elseif kind == "altar" then
       local rites = Checklist.ritualUnlocked()
-      actionTitle = "Altar — " .. (rites and "rites awake" or "the rites sleep")
+      local victim = S.ritualVictim
+      if not victim or victim.dead then victim = S.selection and S.selection.villager end
+      actionTitle = ("Altar — %s · Devotion %d")
+        :format(rites and "rites awake" or "the rites sleep", math.floor(Villagers.devotion or 50))
+      if victim and not victim.construct and not victim.undead then
+        local trait = Villagers.traitLabel(victim)
+        actionTitle = actionTitle .. " · offering: " .. (victim.name or "servant")
+          .. (trait and (" [" .. trait .. "]") or "")
+      else
+        actionTitle = actionTitle .. " · select a servant as the offering"
+      end
       act("Burn harvest (" .. Checklist.HARVEST_COST .. "f)", { ritualBurn = true }, not rites or (S.stock.food or 0) < Checklist.HARVEST_COST)
-      act("Sacrifice a servant", { ritualSacrifice = bi }, not rites or Villagers.count() <= 1 or Villagers.pickSacrifice(bi) == nil)
+      act("Sacrifice a servant", { ritualSacrifice = bi }, not rites or Villagers.population() <= 1 or Villagers.pickSacrifice(bi) == nil)
+      for _, def in ipairs(Rites.list()) do
+        local label = def.name:gsub("^Rite of ", "")
+        if def.cost then label = label .. " (" .. costLabel(def.cost) .. ")" end
+        act(label, { ritualStart = def.id, ritualVictim = victim, ritualAltar = bi },
+          not Rites.canStart(S, def.id, victim))
+      end
       if Ages.reached("end") then
         act("Conceive the Antichrist", { ritualConceive = bi }, not Villagers.canConceive())
       end
     elseif Buildings.isTower[bi] then
       actionTitle = ("%s — crew %d/%d"):format(kindLabel(kind), Buildings.crewCount[bi], Buildings.maxCrew[bi])
-      act("Assign", { crewAssign = bi }, Villagers.count() == 0)
+      act("Assign", { crewAssign = bi }, Villagers.population() == 0)
       act("Unassign", { crewUnassign = bi }, Buildings.crewCount[bi] == 0)
     else
       actionTitle = kindLabel(kind)
@@ -518,8 +554,10 @@ function UI.handleClick(mx, my, S)
       elseif b.helpToggle then
         S.helpOpen = true
       elseif b.rosterVillager then
-        S.selection = { villager = b.rosterVillager }
-        S.follow = true
+        if S.selectUnit then S.selectUnit(b.rosterVillager, false) else
+          S.selection = { villager = b.rosterVillager }
+          S.follow = true
+        end
         S.rosterOpen = false
       elseif b.moveBuilding then
         S.moveBuilding = b.moveBuilding
@@ -594,6 +632,9 @@ function UI.handleClick(mx, my, S)
       elseif b.ritualSacrifice then
         local v = Villagers.pickSacrifice(b.ritualSacrifice)
         if v then Villagers.startSacrifice(v, b.ritualSacrifice) end
+      elseif b.ritualStart then
+        local victim = b.ritualVictim or S.ritualVictim or (S.selection and S.selection.villager)
+        if Rites.start(S, b.ritualStart, victim, b.ritualAltar) then S.ritualVictim = nil end
       elseif b.ritualConceive then
         Villagers.startConception(b.ritualConceive)
       elseif b.pickPartner then
@@ -795,10 +836,11 @@ local function drawTopBar(S)
   love.graphics.print(("Heart  %d / %d"):format(v.hp, v.maxHp), 22, 33)
 
   -- Resources (right)
-  local res = ("Wood %d   Food %d   Stone %d   Clay %d   Bones %d   Faith %d   Corpses %d   Servants %d/%d   Army %d/%d   Idle %d")
+  local res = ("Wood %d   Food %d   Stone %d   Clay %d   Bones %d   Faith %d   Corpses %d   Servants %d/%d   Army %d/%d   Golems %d   Idle %d   Devotion %d")
     :format(S.stock.wood, S.stock.food, S.stock.stone, S.stock.clay or 0, S.stock.bone or 0, math.floor(S.stock.faith or 0),
       math.floor(S.stock.corpse or 0), Villagers.population(), Buildings.popCap(),
-      Villagers.countArmy(), S.armyCap(), Villagers.idleAdults())
+      Villagers.countArmy(), S.armyCap(), Villagers.countGolems(), Villagers.idleAdults(),
+      math.floor(Villagers.devotion or 50))
   love.graphics.print(res, w - 16 - debugFont:getWidth(res), 10)
 
   drawHordeTimer(S)
@@ -880,8 +922,9 @@ local function drawRosterPanel(S)
   love.graphics.rectangle("line", ROSTER_X, ROSTER_Y, ROSTER_W, h, 4)
   love.graphics.setFont(debugFont)
   love.graphics.setColor(0.85, 0.7, 0.95)
-  love.graphics.print(("FLOCK — %d servants · %d army · %d golems · %d idle")
-    :format(Villagers.population(), Villagers.countArmy(), Villagers.countGolems(), Villagers.idleAdults()),
+  love.graphics.print(("FLOCK — %d servants · %d army · %d golems · %d idle · Devotion %d")
+    :format(Villagers.population(), Villagers.countArmy(), Villagers.countGolems(), Villagers.idleAdults(),
+      math.floor(Villagers.devotion or 50)),
     ROSTER_X + 10, ROSTER_Y + 8)
   if #rows == 0 then
     love.graphics.setColor(0.62, 0.55, 0.7)
@@ -899,8 +942,10 @@ local HELP_LINES = {
   "The horde arrives in month 12. Clear it early to reclaim the rest of the year.",
   "",
   "CONTROLS",
-  "Left click a servant, building, or the Heart to select it.",
+  "Left click a servant, building, or the Heart to select it. Shift-click adds to the selection.",
+  "Ctrl+1-9 stores a control group; Alt+1-9 recalls it.",
   "Right click a tree, berry bush, rock, or building to assign the selected servant.",
+  "Hold Shift while placing to keep building. Gates let your servants pass; enemies must break them.",
   "1-9 build from the active category · B toggles build mode · Tab opens the roster.",
   "Space summons the horde early · C customs · H help · Esc pause.",
   "WASD or arrows pan · mouse wheel zooms · F3 debug.",
@@ -910,7 +955,11 @@ local HELP_LINES = {
   "Train brainwashed recruits with food and wood. They are army, not population.",
   "Release a recruit into the flock when housing is free, or volunteer an idle servant.",
   "Clay deposits feed Clay Pits and Kilns. Kilns fire clay golems; Rammed Earth hardens walls.",
+  "Forester's Groves and Quarries renew wood and stone for long games.",
   "The Clay Idol gives passive Faith, and Kiln Firing unlocks ranged Fired Golems.",
+  "Sappers break walls, summoners call grunts, and shieldbearers resist arrows; use catapults or golems.",
+  "Servants have names and traits. Devotion rises from sacrifices and horde survival, and falls with deaths.",
+  "Select a servant, then open the Altar to choose that specific offering for a rite.",
   "",
   "FIRST STEPS",
   "1. Select a servant and right-click a resource node to gather.",
@@ -1091,7 +1140,8 @@ function UI.draw(S)
     if S.buildMode then
       love.graphics.setFont(debugFont)
       love.graphics.setColor(0.9, 0.86, 0.95)
-      local hint = "Click to place " .. (buildingData[S.buildType] and buildingData[S.buildType].name or S.buildType) .. "  ·  right-click to cancel"
+      local hint = "Click to place " .. (buildingData[S.buildType] and buildingData[S.buildType].name or S.buildType)
+        .. "  ·  hold Shift to keep building  ·  right-click to cancel"
       love.graphics.print(hint, w / 2 - debugFont:getWidth(hint) / 2, h - BOTTOM_H - 22)
     end
     if S.debug then drawDebug(S, TOP_H + 8 + panelH + 8) end

@@ -18,7 +18,7 @@ local Flow = require("src.sim.flowfield")
 
 local Persistence = {}
 
-local VERSION = 4
+local VERSION = 6
 
 function Persistence.exists()
   return Save.exists()
@@ -57,7 +57,7 @@ function Persistence.snapshot(S)
 
   local wl = {}
   for i = 1, Walls.n do
-    wl[i] = { gx = Walls.gx[i], gy = Walls.gy[i], hp = Walls.hp[i], maxHp = Walls.maxHp[i] }
+    wl[i] = { gx = Walls.gx[i], gy = Walls.gy[i], hp = Walls.hp[i], maxHp = Walls.maxHp[i], gate = Walls.gate[i] }
   end
   snap.walls = wl
 
@@ -82,6 +82,7 @@ function Persistence.snapshot(S)
       ritual = v.ritual, mob = v.mob,
       timer = v.timer, wx = v.wx, wy = v.wy, age = v.age, growLeft = v.growLeft,
       undead = v.undead, warrior = v.warrior, guardX = v.guardX, guardY = v.guardY,
+      name = v.name, traits = v.traits,
       soldier = v.soldier, brainwashed = v.brainwashed, unitKind = v.unitKind,
       construct = v.construct, golemKind = v.golemKind,
       speed = v.speed,
@@ -98,6 +99,7 @@ function Persistence.snapshot(S)
       aId = c.a and c.a.id or nil, bId = c.b and c.b.id or nil, fertile = c.fertile,
       pregnant = c.pregnant, monthsLeft = c.monthsLeft, askIn = c.askIn, pending = c.pending,
       chosen = c.chosen, conceived = c.conceived, conceiving = c.conceiving, altar = c.altar,
+      vesselPower = c.vesselPower,
     }
   end
   snap.couples = cl
@@ -105,6 +107,8 @@ function Persistence.snapshot(S)
   snap.deaths = Villagers.deaths
   snap.soldierDeaths = Villagers.soldierDeaths
   snap.golemDeaths = Villagers.golemDeaths
+  snap.devotion = Villagers.devotion
+  snap.riteFervor = Villagers.riteFervor
   snap.conceived = Villagers.conceived
   snap.seenEpoch = Villagers.seenEpoch
   snap.mobilized = Villagers.mobilized
@@ -117,6 +121,7 @@ function Persistence.snapshot(S)
       x = Enemies.x[i], y = Enemies.y[i], hx = Enemies.hx[i], hy = Enemies.hy[i],
       hp = Enemies.hp[i], maxHp = Enemies.maxHp[i],
       attackTimer = Enemies.attackTimer[i], blk = Enemies.blk[i],
+      summonTimer = Enemies.summonTimer[i], summoned = Enemies.summoned[i],
     }
   end
   snap.enemies = el
@@ -125,6 +130,7 @@ function Persistence.snapshot(S)
     pl[i] = {
       x = Projectiles.x[i], y = Projectiles.y[i], vx = Projectiles.vx[i], vy = Projectiles.vy[i],
       damage = Projectiles.damage[i], life = Projectiles.life[i], splash = Projectiles.splash[i],
+      dtype = Projectiles.dtype[i],
     }
   end
   snap.projectiles = pl
@@ -201,12 +207,14 @@ function Persistence.restore(S, snap)
   Projectiles.load(snap.projectiles, snap.projectileHits)
   EnemyShots.load(snap.enemyShots, snap.shotHits)
   Villagers.load(snap.villagers, snap.couples, snap.requestId, snap.deaths, snap.conceived,
-    snap.seenEpoch, snap.mobilized, snap.vesselId, snap.soldierDeaths, snap.golemDeaths)
+    snap.seenEpoch, snap.mobilized, snap.vesselId, snap.soldierDeaths, snap.golemDeaths,
+    snap.devotion, snap.riteFervor)
   local w = S.waves
   w.phase = snap.waves.phase
   w.number = snap.waves.number
   w.apocCount = snap.waves.apocCount
   w.hordesSurvived = snap.waves.hordesSurvived
+  S._devotionHorde = w.hordesSurvived or 0
   w.clock = snap.waves.clock
   w.ti = snap.waves.ti
   w.bossKind = snap.waves.bossKind
@@ -237,6 +245,8 @@ function Persistence.validate(snap)
   if snap.stock.corpse ~= nil and type(snap.stock.corpse) ~= "number" then return false end
   if snap.soldierDeaths ~= nil and type(snap.soldierDeaths) ~= "number" then return false end
   if snap.golemDeaths ~= nil and type(snap.golemDeaths) ~= "number" then return false end
+  if snap.devotion ~= nil and type(snap.devotion) ~= "number" then return false end
+  if snap.riteFervor ~= nil and type(snap.riteFervor) ~= "number" then return false end
   if snap.stock.clay ~= nil and type(snap.stock.clay) ~= "number" then return false end
   if type(snap.calendar.year) ~= "number" or type(snap.calendar.month) ~= "number" then return false end
   if type(snap.stock.wood) ~= "number" or type(snap.stock.food) ~= "number"

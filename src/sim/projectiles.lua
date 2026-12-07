@@ -8,6 +8,7 @@ local Projectiles = {
   damage = {},
   life = {},
   splash = {},
+  dtype = {},
   hits = 0,
 }
 
@@ -15,7 +16,7 @@ function Projectiles.resetCounters()
   Projectiles.hits = 0
 end
 
-local function spawn(x, y, tx, ty, speed, damage, splash)
+local function spawn(x, y, tx, ty, speed, damage, splash, damageType)
   local dx, dy = tx - x, ty - y
   local d = math.sqrt(dx * dx + dy * dy)
   if d < 0.001 then
@@ -30,6 +31,7 @@ local function spawn(x, y, tx, ty, speed, damage, splash)
   Projectiles.damage[i] = damage
   Projectiles.life[i] = 2
   Projectiles.splash[i] = splash
+  Projectiles.dtype[i] = damageType or "projectile"
 end
 
 local hitX, hitY, hitBest, hitBestD = 0, 0, 0, math.huge
@@ -38,7 +40,7 @@ local function splashCallback(j)
   if j ~= sexclude and Enemies.hp[j] > 0 then
     local dx = sx - Enemies.x[j]
     local dy = sy - Enemies.y[j]
-    if dx * dx + dy * dy <= sr * sr then Enemies.damage(j, sdamage) end
+    if dx * dx + dy * dy <= sr * sr then Enemies.damage(j, sdamage, "splash") end
   end
 end
 
@@ -68,7 +70,7 @@ local function update(dt, hash)
       hitBestD = math.huge
       hash:queryCircle(hitX, hitY, 12, hitCallback)
       if hitBest > 0 then
-        Enemies.damage(hitBest, P.damage[i])
+        Enemies.damage(hitBest, P.damage[i], P.dtype[i])
         if P.splash[i] and P.splash[i] > 0 then
           sx, sy, sr, sexclude, sdamage = P.x[i], P.y[i], P.splash[i], hitBest, P.damage[i] * 0.6
           hash:queryCircle(sx, sy, sr, splashCallback)
@@ -86,6 +88,7 @@ local function update(dt, hash)
       P.damage[i] = P.damage[last]
       P.life[i] = P.life[last]
       P.splash[i] = P.splash[last]
+      P.dtype[i] = P.dtype[last]
       P.n = P.n - 1
     else
       i = i + 1
@@ -107,6 +110,7 @@ function Projectiles.load(list, hits)
     P.damage[i] = r.damage
     P.life[i] = r.life
     P.splash[i] = r.splash
+    P.dtype[i] = r.dtype or "projectile"
   end
 end
 

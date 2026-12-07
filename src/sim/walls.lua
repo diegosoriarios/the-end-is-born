@@ -4,7 +4,7 @@ local Particles = require("src.fx.particles")
 local Camera = require("src.core.camera")
 local Stats = require("src.sim.stats")
 
-local Walls = { n = 0, gx = {}, gy = {}, hp = {}, maxHp = {}, flash = {} }
+local Walls = { n = 0, gx = {}, gy = {}, hp = {}, maxHp = {}, flash = {}, gate = {} }
 
 local index = {}
 local onRebuild = nil
@@ -36,8 +36,8 @@ function Walls.canPlace(gx, gy)
   return Grid.occAtTile(gx, gy) == Grid.OCC_NONE
 end
 
-function Walls.place(gx, gy)
-  local d = buildingData.wall
+function Walls.place(gx, gy, isGate)
+  local d = (isGate and buildingData.gate) or buildingData.wall
   Walls.n = Walls.n + 1
   local i = Walls.n
   Walls.gx[i] = gx
@@ -46,9 +46,10 @@ function Walls.place(gx, gy)
   Walls.hp[i] = hp
   Walls.maxHp[i] = hp
   Walls.flash[i] = 0
+  Walls.gate[i] = isGate and true or false
   local c = Grid.cellIndex(gx, gy)
   index[c] = i
-  Grid.occupancy[c] = Grid.OCC_WALL
+  Grid.occupancy[c] = isGate and Grid.OCC_GATE or Grid.OCC_WALL
   changed()
   return i
 end
@@ -67,6 +68,7 @@ function Walls.remove(i)
     Walls.hp[i] = Walls.hp[n]
     Walls.maxHp[i] = Walls.maxHp[n]
     Walls.flash[i] = Walls.flash[n]
+    Walls.gate[i] = Walls.gate[n]
     index[Grid.cellIndex(Walls.gx[i], Walls.gy[i])] = i
   end
   Walls.n = n - 1
@@ -88,9 +90,10 @@ function Walls.load(list)
     Walls.hp[i] = w.hp
     Walls.maxHp[i] = w.maxHp
     Walls.flash[i] = 0
+    Walls.gate[i] = w.gate or false
     local c = Grid.cellIndex(w.gx, w.gy)
     index[c] = i
-    Grid.occupancy[c] = Grid.OCC_WALL
+    Grid.occupancy[c] = Walls.gate[i] and Grid.OCC_GATE or Grid.OCC_WALL
   end
   Walls.n = #list
   changed()

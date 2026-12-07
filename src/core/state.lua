@@ -11,6 +11,7 @@ local Buildings = require("src.sim.buildings")
 local Villagers = require("src.sim.villagers")
 local Military = require("src.sim.military")
 local Constructs = require("src.sim.constructs")
+local Rites = require("src.sim.rites")
 local Checklist = require("src.sim.checklist")
 local Ages = require("src.sim.ages")
 local Research = require("src.sim.research")
@@ -108,6 +109,9 @@ function State.reset()
   State.debug = false
   State.accumulator = 0
   State.selection = nil
+  State.selectedUnits = {}
+  State.groups = {}
+  State.ritualVictim = nil
   State.pairPick = {}
   State.follow = false
   State.checklistVisible = true
@@ -116,6 +120,7 @@ function State.reset()
   Stats.reset()
   State.flash = 0
   State._prevHp = nil
+  State._devotionHorde = 0
   State.hash = SpatialHash.new(Grid.TILE)
   Enemies.n = 0
   Towers.clear()
@@ -151,19 +156,27 @@ function State.reset()
   Ages.reset()
   Research.reset()
   Occult.reset()
-  Villagers.onSacrificed = function()
+  Villagers.onSacrificed = function(v)
     Checklist.sacrifices = Checklist.sacrifices + 1
+    if v and v.ritual then
+      Rites.apply(v.ritual, State, v)
+    else
+      Villagers.addDevotion(1 + Villagers.traitSacrifice(v))
+    end
   end
   Villagers.onHeartSacrifice = function(v)
     if v and v.ritual == "heal" then
       local d = buildingData.village_center
       State.village.hp = math.min(State.village.maxHp, State.village.hp + (d.sacrificeHeal or 40))
+      Villagers.addDevotion(2)
       Checklist.notice("THE HEART ENDURES", "+" .. (d.sacrificeHeal or 40) .. " hp")
     else
+      Villagers.addDevotion(2)
       Ages.onVictim(State)
     end
   end
   Villagers.onDeath = function()
+    Villagers.addDevotion(-0.5)
     State.addCorpse(1)
     if not Buildings.hasRole("graveyard") then return end
     State.stock.bone = (State.stock.bone or 0) + (buildingData.graveyard.bonesPerDeath or 0)
@@ -178,6 +191,7 @@ function State.reset()
     if v and v.warrior then State.addCorpse(1) end
   end
   Villagers.onSoldierDeath = function()
+    Villagers.addDevotion(-0.25)
     State.addCorpse(1)
   end
   Villagers.onNotice = function(text, sub)
@@ -1488,6 +1502,10 @@ function State.update(dt)
   local stepT0 = love.timer.getTime()
   State.hash:rebuild(Enemies)
   State.waves:update(dt, State)
+  if (State.waves.hordesSurvived or 0) > (State._devotionHorde or 0) then
+    Villagers.addDevotion(5)
+    State._devotionHorde = State.waves.hordesSurvived
+  end
   Enemies.update(dt, State)
   Towers.update(dt, State.hash, Projectiles)
   Projectiles.update(dt, State.hash)
@@ -1509,6 +1527,23 @@ function State.update(dt)
       State.selection = nil
     elseif sel.building and sel.building > Buildings.n then
       State.selection = nil
+    end
+  end
+  if State.ritualVictim and State.ritualVictim.dead then State.ritualVictim = nil end
+  if State.selectedUnits and #State.selectedUnits > 0 then
+    local keep = {}
+    for i = 1, #State.selectedUnits do
+      local v = State.selectedUnits[i]
+      if v and not v.dead then keep[#keep + 1] = v end
+    end
+    if #keep ~= #State.selectedUnits then
+      State.selectedUnits = keep
+      if #keep == 0 then
+        State.selection = nil
+        State.follow = false
+      elseif State.selection and State.selection.villager and State.selection.villager.dead then
+        State.selection = { villager = keep[1] }
+      end
     end
   end
   local pp = State.pairPick
@@ -1540,7 +1575,7 @@ function State.update(dt)
   elseif Villagers.failReason then
     State.ending = Villagers.failReason
     State.mode = "gameover"
-  elseif Villagers.count() == 0 and Villagers.deaths > 0 then
+  elseif Villagers.population() == 0 and Villagers.countArmy() == 0 and Villagers.deaths > 0 then
     State.ending = "extinct"
     State.mode = "gameover"
   elseif Ages.reached("end") and not Villagers.conceived
@@ -1550,7 +1585,7 @@ function State.update(dt)
   end
 end
 
-function State.tryPlace(mx, my)
+function State.tryPlace(mx, my, shift)
   if State.mode ~= "playing" or not State.buildMode then return end
   local wx, wy = Camera.toWorld(mx, my)
   local gx, gy = Grid.worldToTile(wx, wy)
@@ -1599,11 +1634,12 @@ function State.tryPlace(mx, my)
     return
   end
   local placed = false
-  if State.buildType == "wall" then
-    local d = buildingData.wall
+  if State.buildType == "wall" or State.buildType == "gate" then
+    local isGate = State.buildType == "gate"
+    local d = isGate and buildingData.gate or buildingData.wall
     if State.canAfford(d.cost) and Walls.canPlace(gx, gy) then
       pay(d.cost)
-      Walls.place(gx, gy)
+      Walls.place(gx, gy, isGate)
       placed = true
     end
   else
@@ -1616,6 +1652,12 @@ function State.tryPlace(mx, my)
       local sel = State.selection
       if sel and sel.villager then Villagers.assignBuild(sel.villager, bi) end
     end
+  end
+  if placed and not shift then
+    State.buildMode = false
+    State.moveBuilding = nil
+    State.moveGx = nil
+    State.moveGy = nil
   end
   Audio.play(placed and "place" or "error")
 end
@@ -1636,7 +1678,7 @@ function State.assignTo(v, wx, wy)
     if not Buildings.built[b] then return Villagers.assignBuild(v, b) end
     if d.role == "tower" then return Villagers.assignCrewTo(b, v) end
     if d.role == "research" then return Villagers.assignResearcherTo(b, v) end
-    if d.role == "farm" or d.role == "claypit" then
+    if d.role == "farm" or d.role == "claypit" or d.node then
       local node = Nodes.atWorld(Buildings.x[b], Buildings.y[b])
       if node then return Villagers.assignNode(v, node) end
     end
@@ -1658,6 +1700,97 @@ function State.setBuildType(t)
   State.moveGy = nil
   State.buildType = t
   State.buildMode = true
+end
+
+function State.clearSelection()
+  State.selectedUnits = {}
+  State.selection = nil
+  State.follow = false
+end
+
+function State.selectObject(sel)
+  State.selectedUnits = {}
+  State.selection = sel
+  State.follow = sel ~= nil and sel.villager ~= nil
+end
+
+function State.selectUnit(v, additive)
+  if not v or v.dead then return end
+  State.ritualVictim = v
+  if not additive then
+    State.selectedUnits = { v }
+    State.selection = { villager = v }
+    State.follow = true
+    return
+  end
+  local found = nil
+  for i = #State.selectedUnits, 1, -1 do
+    if State.selectedUnits[i] == v then
+      table.remove(State.selectedUnits, i)
+      found = i
+      break
+    end
+  end
+  if not found then State.selectedUnits[#State.selectedUnits + 1] = v end
+  if #State.selectedUnits == 0 then
+    State.selection = nil
+    State.follow = false
+  else
+    local primary = State.selectedUnits[1]
+    if State.selection and State.selection.villager and not State.selection.villager.dead then
+      primary = State.selection.villager
+      if found and primary == v then primary = State.selectedUnits[1] end
+    end
+    State.selection = { villager = primary }
+    State.follow = #State.selectedUnits == 1
+  end
+end
+
+function State.assignGroup(n)
+  local units = {}
+  for i = 1, #State.selectedUnits do
+    local v = State.selectedUnits[i]
+    if v and not v.dead then units[#units + 1] = v end
+  end
+  if #units == 0 and State.selection and State.selection.villager and not State.selection.villager.dead then
+    units[1] = State.selection.villager
+  end
+  State.groups[n] = units
+  return #units > 0
+end
+
+function State.recallGroup(n)
+  local units = State.groups[n]
+  if not units or #units == 0 then return false end
+  local live = {}
+  for i = 1, #units do
+    if units[i] and not units[i].dead then live[#live + 1] = units[i] end
+  end
+  if #live == 0 then return false end
+  State.selectedUnits = live
+  State.selection = { villager = live[1] }
+  State.follow = false
+  return true
+end
+
+function State.commandSelected(wx, wy)
+  if not State.selectedUnits or #State.selectedUnits == 0 then return false end
+  local did = false
+  for i = 1, #State.selectedUnits do
+    local v = State.selectedUnits[i]
+    if v and not v.dead then
+      if v.soldier or v.construct then
+        v.guardX, v.guardY = wx, wy
+        v.orderX, v.orderY = wx, wy
+        v.state = "walking"
+        v.path, v.pathDone = nil, false
+        did = true
+      elseif State.assignTo(v, wx, wy) then
+        did = true
+      end
+    end
+  end
+  return did
 end
 
 function State.draw()

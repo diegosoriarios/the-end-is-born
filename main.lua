@@ -94,9 +94,8 @@ function love.keypressed(key)
       State.paused = false
     elseif State.mode == "menu" then
       Menu.confirm(State, "quit")
-    elseif State.selection then
-      State.selection = nil
-      State.follow = false
+    elseif State.selection or (State.selectedUnits and #State.selectedUnits > 0) then
+      State.clearSelection()
     elseif State.buildMode then
       State.buildMode = false
       State.moveBuilding = nil
@@ -111,6 +110,13 @@ function love.keypressed(key)
     Menu.confirm(State, "restart")
   elseif key == "tab" then
     State.rosterOpen = not State.rosterOpen
+  elseif key:match("^[1-9]$") and (love.keyboard.isDown("lctrl", "rctrl") or love.keyboard.isDown("lalt", "ralt")) then
+    local idx = tonumber(key)
+    if love.keyboard.isDown("lctrl", "rctrl") then
+      State.assignGroup(idx)
+    else
+      State.recallGroup(idx)
+    end
   elseif key:match("^[1-9]$") then
     local idx = tonumber(key)
     local n = 0
@@ -167,43 +173,48 @@ function love.mousepressed(x, y, button)
   if button == 1 then
     if State.handleClick(x, y) then return end
     if State.buildMode then
-      State.tryPlace(x, y)
+      State.tryPlace(x, y, love.keyboard.isDown("lshift", "rshift"))
       return
     end
     if State.mode ~= "playing" then return end
     local wx, wy = Camera.toWorld(x, y)
     local gx, gy = Grid.worldToTile(wx, wy)
-    local sel
+    local picked
     for _, v in ipairs(Villagers.list) do
       if not v.dead then
         local dx, dy = v.x - wx, v.y - wy
-        if dx * dx + dy * dy < 144 then sel = { villager = v }; break end
+        if dx * dx + dy * dy < 144 then picked = v; break end
       end
     end
-    if not sel then
+    if picked then
+      State.selectUnit(picked, love.keyboard.isDown("lshift", "rshift"))
+    else
+      local sel
       local dx, dy = wx - State.village.x, wy - State.village.y
       if dx * dx + dy * dy <= State.village.r * State.village.r then sel = { heart = true } end
+      if not sel then
+        local b = Buildings.at(gx, gy)
+        if b > 0 then sel = { building = b } end
+      end
+      if sel then
+        State.selectObject(sel)
+      else
+        State.clearSelection()
+      end
     end
-    if not sel then
-      local b = Buildings.at(gx, gy)
-      if b > 0 then sel = { building = b } end
-    end
-    State.selection = sel
-    State.follow = sel ~= nil and sel.villager ~= nil
   elseif button == 2 then
     local wx, wy = Camera.toWorld(x, y)
     if State.buildMode then
       State.buildMode = false
       State.moveBuilding = nil
+    elseif State.selectedUnits and #State.selectedUnits > 0 then
+      if not State.commandSelected(wx, wy) then State.clearSelection() end
     elseif State.selection and State.selection.villager then
-      -- assign the selected villager to the clicked resource/building
       if not State.assignTo(State.selection.villager, wx, wy) then
-        State.selection = nil
-        State.follow = false
+        State.clearSelection()
       end
     else
-      State.selection = nil
-      State.follow = false
+      State.clearSelection()
     end
   end
 end

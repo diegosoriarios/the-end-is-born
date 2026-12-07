@@ -23,8 +23,8 @@ return {
     id = "flock_grows", age = "whispers",
     name = "The flock grows",
     desc = "Grow the village to 8 servants",
-    condition = function(S) return S.villagers.count() >= 8 end,
-    progress = function(S) return math.min(S.villagers.count(), 8), 8 end,
+    condition = function(S) return S.villagers.population() >= 8 end,
+    progress = function(S) return math.min(S.villagers.population(), 8), 8 end,
   },
   {
     id = "raise_altar", age = "blood",

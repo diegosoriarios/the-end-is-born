@@ -15,6 +15,7 @@ local W, H = Grid.WIDTH, Grid.HEIGHT
 local INV_TILE = 1 / Grid.TILE
 local OCC_WALL = Grid.OCC_WALL
 local OCC_BUILD = Grid.OCC_BUILD
+local OCC_GATE = Grid.OCC_GATE
 
 local Enemies = {
   n = 0,
@@ -26,6 +27,8 @@ local Enemies = {
   hitFlash = {},
   kind = {},
   blk = {},
+  summonTimer = {},
+  summoned = {},
   kills = 0,
 }
 
@@ -38,12 +41,21 @@ table.sort(KINDS)
 for i, name in ipairs(KINDS) do kindIndex[name] = i end
 
 local attackInterval, wallMul, rangeOf, projSpeed = {}, {}, {}, {}
+local summonEvery, summonKind, summonCount, summonLimit = {}, {}, {}, {}
+local armorOf, structureSeek, structureRange = {}, {}, {}
 for i, name in ipairs(KINDS) do
   local d = enemyData[name]
   attackInterval[i] = d.attackInterval
   wallMul[i] = d.wallDamageMul or 1
   rangeOf[i] = d.range or 0
   projSpeed[i] = d.projectileSpeed or 0
+  summonEvery[i] = d.summonInterval or 0
+  summonKind[i] = d.summonKind
+  summonCount[i] = d.summonCount or 1
+  summonLimit[i] = d.summonLimit or 0
+  armorOf[i] = d.armor or 0
+  structureSeek[i] = d.structureSeek or false
+  structureRange[i] = d.structureRange or 0
 end
 
 local flowX, flowY = Flow.flowX, Flow.flowY
@@ -66,15 +78,42 @@ local function spawn(x, y, kind, hpMul)
   Enemies.hitFlash[i] = 0
   Enemies.kind[i] = kindIndex[kind]
   Enemies.blk[i] = 0
+  Enemies.summonTimer[i] = d.summonInterval or 0
+  Enemies.summoned[i] = 0
   return i
 end
 
-local function damage(i, amount)
+local function damage(i, amount, damageType)
   if Enemies.hp[i] <= 0 then return end
+  local armor = armorOf[Enemies.kind[i]]
+  if armor > 0 and damageType ~= "siege" and damageType ~= "splash" then
+    amount = amount * (1 - armor)
+  end
   Enemies.hp[i] = Enemies.hp[i] - amount
   Enemies.hitFlash[i] = 0.08
   Particles.blood(Enemies.x[i], Enemies.y[i], 1)
   Audio.play("hit")
+end
+
+local function explode(i)
+  local d = enemyData[KINDS[Enemies.kind[i]]]
+  local radius = d and d.explodeRadius
+  if not radius then return end
+  local x, y = Enemies.x[i], Enemies.y[i]
+  local damage = d.explodeDamage or 0
+  local r2 = radius * radius
+  for w = Walls.n, 1, -1 do
+    local wx, wy = Grid.tileToWorld(Walls.gx[w], Walls.gy[w])
+    local dx, dy = wx - x, wy - y
+    if dx * dx + dy * dy <= r2 then Walls.damage(w, damage) end
+  end
+  for b = Buildings.n, 1, -1 do
+    local dx, dy = Buildings.x[b] - x, Buildings.y[b] - y
+    if dx * dx + dy * dy <= r2 then Buildings.damage(b, damage) end
+  end
+  Particles.dust(x, y, 12)
+  Particles.flame(x, y, 8)
+  Audio.play("squelch", { pitch = 0.65 })
 end
 
 local function compact()
@@ -82,6 +121,7 @@ local function compact()
   local i = 1
   while i <= E.n do
     if E.hp[i] <= 0 then
+      explode(i)
       if Enemies.onDeath then Enemies.onDeath(KINDS[E.kind[i]], E.x[i], E.y[i]) end
       Particles.blood(E.x[i], E.y[i], 3)
       if love.math.random() < 0.5 then Audio.play("squelch") end
@@ -99,6 +139,8 @@ local function compact()
       E.hitFlash[i] = E.hitFlash[last]
       E.kind[i] = E.kind[last]
       E.blk[i] = E.blk[last]
+      E.summonTimer[i] = E.summonTimer[last]
+      E.summoned[i] = E.summoned[last]
       E.n = E.n - 1
       E.kills = E.kills + 1
     else
@@ -169,6 +211,26 @@ local function villagerNear(ctx)
   return best
 end
 
+local function nearestStructure(x, y, range)
+  local bestX, bestY, bestD = nil, nil, range * range
+  for w = 1, Walls.n do
+    local wx, wy = Grid.tileToWorld(Walls.gx[w], Walls.gy[w])
+    local dx, dy = wx - x, wy - y
+    local d2 = dx * dx + dy * dy
+    if d2 < bestD then
+      bestD, bestX, bestY = d2, wx, wy
+    end
+  end
+  for b = 1, Buildings.n do
+    local dx, dy = Buildings.x[b] - x, Buildings.y[b] - y
+    local d2 = dx * dx + dy * dy
+    if d2 < bestD then
+      bestD, bestX, bestY = d2, Buildings.x[b], Buildings.y[b]
+    end
+  end
+  return bestX, bestY
+end
+
 local function update(dt, ctx)
   local E = Enemies
   local v = ctx.village
@@ -183,6 +245,22 @@ local function update(dt, ctx)
     local xi = E.x[i]
     local yi = E.y[i]
     local kindI = E.kind[i]
+    if summonEvery[kindI] > 0 then
+      E.summonTimer[i] = E.summonTimer[i] - dt
+      if E.summonTimer[i] <= 0 then
+        local limit = summonLimit[kindI]
+        local count = summonCount[kindI]
+        for k = 1, count do
+          if E.summoned[i] < limit and E.n < 600 then
+            local a = love.math.random() * math.pi * 2
+            local rr = 18 + love.math.random() * 18
+            spawn(xi + math.cos(a) * rr, yi + math.sin(a) * rr, summonKind[kindI], 1)
+            E.summoned[i] = E.summoned[i] + 1
+          end
+        end
+        E.summonTimer[i] = summonEvery[kindI]
+      end
+    end
     local dxv = v.x - xi
     local dyv = v.y - yi
     local d2v = dxv * dxv + dyv * dyv
@@ -277,12 +355,26 @@ local function update(dt, ctx)
         sy = sy * 60
       end
       local tx, ty = 0, 0
-      local fgx = floor(xi * INV_TILE)
-      local fgy = floor(yi * INV_TILE)
-      if fgx >= 0 and fgy >= 0 and fgx < W and fgy < H then
-        local c = fgy * W + fgx + 1
-        tx = flowX[c]
-        ty = flowY[c]
+      local targetX, targetY
+      if structureSeek[kindI] then
+        targetX, targetY = nearestStructure(xi, yi, structureRange[kindI])
+        if targetX then
+          local dx = targetX - xi
+          local dy = targetY - yi
+          local len = sqrt(dx * dx + dy * dy)
+          if len > 0.001 then
+            tx, ty = dx / len, dy / len
+          end
+        end
+      end
+      if tx == 0 and ty == 0 then
+        local fgx = floor(xi * INV_TILE)
+        local fgy = floor(yi * INV_TILE)
+        if fgx >= 0 and fgy >= 0 and fgx < W and fgy < H then
+          local c = fgy * W + fgx + 1
+          tx = flowX[c]
+          ty = flowY[c]
+        end
       end
       tx = tx + sx
       ty = ty + sy
@@ -302,7 +394,10 @@ local function update(dt, ctx)
       local ngx = floor(nx * INV_TILE)
       local ngy = floor(yi * INV_TILE)
       local oc = ngx < 0 or ngy < 0 or ngx >= W or ngy >= H
-      if not oc then oc = occ[ngy * W + ngx + 1] == OCC_WALL or occ[ngy * W + ngx + 1] == OCC_BUILD end
+      if not oc then
+        local occv = occ[ngy * W + ngx + 1]
+        oc = occv == OCC_WALL or occv == OCC_BUILD or occv == OCC_GATE
+      end
       if oc then
         nx = xi
         blocked = true
@@ -312,7 +407,10 @@ local function update(dt, ctx)
       ngx = floor(E.x[i] * INV_TILE)
       ngy = floor(ny * INV_TILE)
       oc = ngx < 0 or ngy < 0 or ngx >= W or ngy >= H
-      if not oc then oc = occ[ngy * W + ngx + 1] == OCC_WALL or occ[ngy * W + ngx + 1] == OCC_BUILD end
+      if not oc then
+        local occv = occ[ngy * W + ngx + 1]
+        oc = occv == OCC_WALL or occv == OCC_BUILD or occv == OCC_GATE
+      end
       if oc then
         ny = E.y[i]
         blocked = true
@@ -371,6 +469,8 @@ function Enemies.load(list, kills)
       E.hitFlash[j] = 0
       E.kind[j] = kindI
       E.blk[j] = r.blk or 0
+      E.summonTimer[j] = r.summonTimer or d.summonInterval or 0
+      E.summoned[j] = r.summoned or 0
     end
   end
 end

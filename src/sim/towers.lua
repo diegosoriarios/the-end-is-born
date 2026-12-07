@@ -59,7 +59,7 @@ function Towers.update(dt, hash, projectiles)
           projectiles.spawn(B.x[i], B.y[i],
             E.x[j] + E.hx[j] * E.speed[j] * flight,
             E.y[j] + E.hy[j] * E.speed[j] * flight,
-            d.projectileSpeed, damage, d.splash)
+            d.projectileSpeed, damage, d.splash, d.splash and "splash" or "projectile")
         end
       end
     end

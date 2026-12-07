@@ -6,6 +6,8 @@
 >
 > **Necromancy status:** the Catacomb, corpse economy, necromancer job, undead warrior combat, two necromancy research projects, two customs, and an `--necro` harness are implemented.
 >
+> **Cult identity status:** servants have names and traits, village Devotion rises from sacrifices and horde survival, and the Altar offers five rites: Fervor, Warding, Insight, Vessel, and Plenty.
+
 > **Military status:** Barracks swordsmen, Archery Range archers, Catapult splash artillery, three military research projects, two customs, and a `--company` harness are implemented. The Blood-age **Light Brainwash** research unlocks both military buildings; barracks/archery train brainwashed recruits (army cap, not population) and support release or volunteer conversion. Clay adds renewable Clay Pits, Kiln-fired golems, Rammed Earth walls, and Clay Idol Faith.
 
 The core loop is playable and stable, but it is still a polished prototype rather than a finished game. The remaining gaps fall into the later buckets.
@@ -28,20 +30,20 @@ The core loop is playable and stable, but it is still a polished prototype rathe
 ### 3. Build and villager management
 
 - **Build management is in place.** Selected buildings can be repaired, moved, demolished for a partial refund, or cancelled during construction for a full refund.
-- **Walls have no gates.** Enclosing the village can trap your own villagers, since walls are fully solid (`src/sim/walls.lua`).
-- **Basic roster added.** `Tab` opens a clickable servant list, and the HUD shows an idle count. There is still no bulk assignment.
+- **Gates are in place.** Friendly units pass through gates; enemies treat them as walls and must break them (`src/sim/walls.lua`).
+- **Selection and control groups are in place.** Shift-click multi-selects, Ctrl+1–9 assigns groups, Alt+1–9 recalls them, and the HUD shows army/golem/idle counts. There is still no bulk job dropdown.
 - **Construction can be cancelled.** There is still no multi-building queue.
 - **Limited tower control.** No per-tower targeting mode or tower upgrades beyond building placement.
 
 ### 4. Content depth and long-term play
 
-- **Content roster is growing:** 5 enemy kinds, 18 buildable buildings, 16 research projects, 5 ages, 7 resources, and 18 checklist entries. Most ages are still resource/sacrifice gates rather than new mechanics.
-- **Enemy variety is limited:** all enemies are ground melee/ranged; there are no healers, summoners, flyers, sappers, or siege units.
+- **Content roster is growing:** 8 enemy kinds, 21 buildable buildings, 16 research projects, 5 ages, 7 resources, and 18 checklist entries. Most ages are still resource/sacrifice gates rather than new mechanics.
+- **Enemy variety is growing:** sappers pressure structures, summoners spawn reinforcements, and shieldbearers resist arrows; there are still no flyers or dedicated healers.
 - **No building/research branching:** research is a flat list of passive projects; the only building upgrade is School → University.
-- **Villagers lack depth:** no names, traits, needs, morale, equipment, family tree, education, or meaningful childhood behavior.
-- **Rituals are narrow:** burn, sacrifice, conceive, and the final birth; the Antichrist exists only as victory text.
+- **Villagers have names and traits, but still lack individual needs, morale, equipment, family tree, education, and meaningful childhood behavior.**
+- **Rituals are broader:** burn, sacrifice, five Altar rites, conception, and the final birth; the Antichrist still exists mainly as victory text.
 - **No difficulty, sandbox, endless, challenge, or seed modes;** the only fallback is the year-12 victory.
-- **Wood and stone are finite;** trees/rocks have `regen = 0` (`src/data/nodes.lua`), while food and farms renew. Long games can exhaust construction resources.
+- **Wood and stone can be renewed.** Natural trees/rocks are finite, but Forester’s Groves and Quarries create renewable nodes for long games.
 
 ### 5. Presentation, release, and technical risks
 

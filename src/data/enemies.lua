@@ -20,6 +20,22 @@ return {
     range = 150, projectileSpeed = 240,
     color = { { 0.35, 0.65, 0.25 }, { 0.14, 0.32, 0.10 }, { 0.75, 1, 0.6 } },
   },
+  sapper = {
+    name = "Sapper", hp = 55, speed = 52, r = 7, damage = 6, attackInterval = 1.1,
+    wallDamageMul = 12, structureSeek = true, structureRange = 150,
+    explodeRadius = 70, explodeDamage = 90,
+    color = { { 0.78, 0.38, 0.14 }, { 0.40, 0.16, 0.06 }, { 1.0, 0.72, 0.32 } },
+  },
+  summoner = {
+    name = "Summoner", hp = 110, speed = 24, r = 9, damage = 8, attackInterval = 1.6,
+    summonInterval = 9, summonKind = "grunt", summonCount = 2, summonLimit = 4,
+    color = { { 0.48, 0.28, 0.66 }, { 0.20, 0.08, 0.30 }, { 0.88, 0.65, 1.0 } },
+  },
+  shieldbearer = {
+    name = "Shieldbearer", hp = 240, speed = 20, r = 11, damage = 14, attackInterval = 1.6,
+    wallDamageMul = 2, armor = 0.65,
+    color = { { 0.40, 0.44, 0.58 }, { 0.16, 0.18, 0.26 }, { 0.76, 0.82, 1.0 } },
+  },
   behemoth = {
     name = "Behemoth", hp = 1800, speed = 16, r = 18, damage = 60, attackInterval = 2.0,
     wallDamageMul = 8, boss = true,

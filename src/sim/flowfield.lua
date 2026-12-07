@@ -48,10 +48,10 @@ local function pop()
   return top
 end
 
-local OCC_WALL, OCC_BUILD = Grid.OCC_WALL, Grid.OCC_BUILD
+local OCC_WALL, OCC_BUILD, OCC_GATE = Grid.OCC_WALL, Grid.OCC_BUILD, Grid.OCC_GATE
 
 local function solid(v)
-  return v == OCC_WALL or v == OCC_BUILD
+  return v == OCC_WALL or v == OCC_BUILD or v == OCC_GATE
 end
 
 local function cornerBlocked(gx, gy, k)

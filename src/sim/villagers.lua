@@ -1,5 +1,7 @@
 local vData = require("src.data.villagers")
 local resData = require("src.data.resources")
+local nameData = require("src.data.names")
+local traitData = require("src.data.traits")
 local buildingData = require("src.data.buildings")
 local Grid = require("src.sim.grid")
 local Path = require("src.sim.path")
@@ -11,7 +13,8 @@ local Audio = require("src.audio.audio")
 local Stats = require("src.sim.stats")
 
 local Villagers = {
-  list = {}, deaths = 0, soldierDeaths = 0, golemDeaths = 0, onSacrificed = nil, onNotice = nil, onHeartSacrifice = nil, onDeath = nil,
+  list = {}, deaths = 0, soldierDeaths = 0, golemDeaths = 0, devotion = 50, riteFervor = 0,
+  onSacrificed = nil, onNotice = nil, onHeartSacrifice = nil, onDeath = nil,
   onUndeadDeath = nil, onSoldierDeath = nil, onGolemDeath = nil, couples = {}, request = nil, conceived = false, failReason = nil, seenEpoch = 0,
   mobilized = false, vesselId = nil,
 }
@@ -99,6 +102,8 @@ function Villagers.clear()
   Villagers.deaths = 0
   Villagers.soldierDeaths = 0
   Villagers.golemDeaths = 0
+  Villagers.devotion = 50
+  Villagers.riteFervor = 0
   Villagers.onSacrificed = nil
   Villagers.onNotice = nil
   Villagers.onHeartSacrifice = nil
@@ -115,6 +120,145 @@ function Villagers.clear()
   Villagers.vesselId = nil
   nextId = 1
   nextCouple = 1
+end
+
+local function randomName(sex)
+  local first = sex == "f" and nameData.f or (sex == "m" and nameData.m or nameData.neutral)
+  local name = first[love.math.random(#first)]
+  if love.math.random() < 0.55 then
+    name = name .. " " .. nameData.surnames[love.math.random(#nameData.surnames)]
+  end
+  return name
+end
+
+local function traitIds()
+  local ids = {}
+  for id in pairs(traitData) do ids[#ids + 1] = id end
+  table.sort(ids)
+  return ids
+end
+
+local function randomTrait(exclude)
+  local ids = traitIds()
+  for _ = 1, 4 do
+    local id = ids[love.math.random(#ids)]
+    if not exclude[id] then return id end
+  end
+  return ids[love.math.random(#ids)]
+end
+
+function Villagers.rollTraits(v, parentA, parentB)
+  local chosen = {}
+  local used = {}
+  local function add(id)
+    if id and not used[id] then
+      used[id] = true
+      chosen[#chosen + 1] = id
+    end
+  end
+  if parentA and parentB then
+    for _, p in ipairs({ parentA, parentB }) do
+      if p.traits and #p.traits > 0 and love.math.random() < 0.6 then
+        add(p.traits[love.math.random(#p.traits)])
+      end
+    end
+    if #chosen == 0 then add(randomTrait(used)) end
+    if love.math.random() < 0.35 then add(randomTrait(used)) end
+  else
+    add(randomTrait(used))
+    if love.math.random() < 0.5 then add(randomTrait(used)) end
+  end
+  v.traits = chosen
+  if not v.name then v.name = randomName(v.sex) end
+  return chosen
+end
+
+function Villagers.traitHpMul(v)
+  local mul = 1
+  if v and v.traits then
+    for i = 1, #v.traits do
+      local d = traitData[v.traits[i]]
+      if d and d.hp then mul = mul + d.hp end
+    end
+  end
+  return math.max(0.25, mul)
+end
+
+function Villagers.applyTraitStats(v)
+  if not v or v.construct or v.soldier then return end
+  local maxHp = math.max(1, math.floor(vData.hp * Villagers.traitHpMul(v)))
+  v.maxHp = maxHp
+  if v.age == "child" then
+    v.hp = math.max(1, math.floor(maxHp / 2))
+  else
+    v.hp = maxHp
+  end
+end
+
+function Villagers.traitWork(v)
+  local m = 0
+  if v and v.traits then
+    for i = 1, #v.traits do
+      local d = traitData[v.traits[i]]
+      if d and d.work then m = m + d.work end
+    end
+  end
+  return m
+end
+
+function Villagers.traitCombat(v)
+  local m = 0
+  if v and v.traits then
+    for i = 1, #v.traits do
+      local d = traitData[v.traits[i]]
+      if d and d.combat then m = m + d.combat end
+    end
+  end
+  return m
+end
+
+function Villagers.traitSacrifice(v)
+  local m = 0
+  if v and v.traits then
+    for i = 1, #v.traits do
+      local d = traitData[v.traits[i]]
+      if d and d.sacrifice then m = m + d.sacrifice end
+    end
+  end
+  return m
+end
+
+function Villagers.traitLabel(v)
+  if not v or not v.traits or #v.traits == 0 then return nil end
+  local out = {}
+  for i = 1, #v.traits do
+    local d = traitData[v.traits[i]]
+    if d then out[#out + 1] = d.name end
+  end
+  return #out > 0 and table.concat(out, " / ") or nil
+end
+
+function Villagers.devotionMul()
+  return 0.8 + (Villagers.devotion or 50) * 0.004
+end
+
+function Villagers.combatMul(v)
+  if v and (v.construct or v.undead) then return 1 end
+  return math.max(0.6, (1 + Villagers.traitCombat(v)) * Villagers.devotionMul()
+    * (Villagers.riteFervor > 0 and 1.2 or 1))
+end
+
+function Villagers.addDevotion(n)
+  Villagers.devotion = math.max(0, math.min(100, (Villagers.devotion or 50) + (n or 0)))
+end
+
+function Villagers.canSacrifice(v)
+  if not v or v.dead or v.undead or v.soldier or v.construct or v.confined or v.age == "child" then return false end
+  local job = v.job
+  if job == "sacrifice" or job == "conceive" or job == "crew" or job == "research"
+    or job == "pray" or job == "witch" or job == "prophet" or job == "necro"
+    or job == "sword" or job == "archer" then return false end
+  return true
 end
 
 function Villagers.spawn(x, y, sex, family)
@@ -149,10 +293,20 @@ function Villagers.spawn(x, y, sex, family)
     age = "adult",
     growLeft = 0,
     coupleId = nil,
+    name = nil,
+    traits = nil,
   }
   nextId = nextId + 1
+  Villagers.rollTraits(v)
+  Villagers.applyTraitStats(v)
   Villagers.list[#Villagers.list + 1] = v
   return v
+end
+
+function Villagers.inheritTraits(v, parentA, parentB)
+  if not v then return end
+  Villagers.rollTraits(v, parentA, parentB)
+  Villagers.applyTraitStats(v)
 end
 
 function Villagers.count()
@@ -222,6 +376,8 @@ end
 function Villagers.spawnUndead(x, y)
   local v = Villagers.spawn(x, y, love.math.random() < 0.5 and "m" or "f", 0)
   v.undead = true
+  v.traits = {}
+  v.hp, v.maxHp = vData.hp, vData.hp
   return v
 end
 
@@ -230,6 +386,7 @@ function Villagers.spawnUndeadWarrior(x, y, guardX, guardY)
   local v = Villagers.spawn(x, y, love.math.random() < 0.5 and "m" or "f", 0)
   v.undead = true
   v.warrior = true
+  v.traits = {}
   v.hp, v.maxHp = wd.hp, wd.hp
   v.r = wd.r
   v.speed = wd.speed
@@ -288,7 +445,7 @@ end
 -- Return a soldier to the flock as an idle servant. The caller is responsible
 -- for checking housing room.
 function Villagers.releaseSoldier(v)
-  if not v or v.dead or not v.soldier and not v.construct then return false end
+  if not v or v.dead or not v.soldier or v.construct then return false end
   v.soldier = false
   v.brainwashed = false
   v.unitKind = nil
@@ -296,7 +453,7 @@ function Villagers.releaseSoldier(v)
   v.building = nil
   v.speed = nil
   v.r = vData.r
-  v.maxHp = vData.hp
+  v.maxHp = math.max(1, math.floor(vData.hp * Villagers.traitHpMul(v)))
   v.hp = math.min(v.hp or v.maxHp, v.maxHp)
   return true
 end
@@ -328,6 +485,8 @@ function Villagers.spawnGolem(kind, x, y, building)
   local v = Villagers.spawn(x, y, "m", 0)
   v.construct = true
   v.golemKind = kind
+  v.traits = {}
+  v.name = nil
   v.age = "adult"
   v.growLeft = 0
   v.hp, v.maxHp = gd.hp, gd.hp
@@ -651,7 +810,7 @@ local function updateCompany(v, dt, ctx)
         v.atk = (v.atk or 0) - dt
         if v.atk <= 0 then
           v.atk = vData.swordsman.attackInterval
-          ctx.enemies.damage(target, vData.swordsman.damage * Stats.value("swordDamage"))
+          ctx.enemies.damage(target, vData.swordsman.damage * Stats.value("swordDamage") * Villagers.combatMul(v), "physical")
         end
         v.state = "fighting"
       end
@@ -665,7 +824,7 @@ local function updateCompany(v, dt, ctx)
         if v.atk <= 0 then
           v.atk = vData.archer.attackInterval
           if ctx.projectiles then
-            ctx.projectiles.spawn(v.x, v.y, ex, ey, 420, vData.archer.damage * Stats.value("archerDamage"))
+            ctx.projectiles.spawn(v.x, v.y, ex, ey, 420, vData.archer.damage * Stats.value("archerDamage") * Villagers.combatMul(v), nil, "projectile")
             Audio.play("shoot")
           end
         end
@@ -694,7 +853,7 @@ local function updateWarrior(v, dt, ctx)
       v.atk = (v.atk or 0) - dt
       if v.atk <= 0 then
         v.atk = wd.attackInterval / Stats.value("undeadRate")
-        ctx.enemies.damage(target, wd.damage * Stats.value("undeadDamage"))
+        ctx.enemies.damage(target, wd.damage * Stats.value("undeadDamage") * Villagers.combatMul(v), "physical")
       end
       v.state = "fighting"
     end
@@ -726,7 +885,7 @@ local function updateGolem(v, dt, ctx)
           v.atk = gd.attackInterval
           if ctx.projectiles then
             ctx.projectiles.spawn(v.x, v.y, ex, ey, gd.projectileSpeed or 320,
-              gd.damage * Stats.value("golemDamage"))
+              gd.damage * Stats.value("golemDamage") * Villagers.combatMul(v), nil, "siege")
             Audio.play("shoot")
           end
         end
@@ -741,7 +900,7 @@ local function updateGolem(v, dt, ctx)
         v.atk = (v.atk or 0) - dt
         if v.atk <= 0 then
           v.atk = gd.attackInterval
-          ctx.enemies.damage(target, gd.damage * Stats.value("golemDamage"))
+          ctx.enemies.damage(target, gd.damage * Stats.value("golemDamage") * Villagers.combatMul(v), "siege")
         end
         v.state = "fighting"
       end
@@ -789,7 +948,7 @@ local function updateVillager(v, dt, ctx)
       probeBest, probeBestD = 0, (v.r + 12) * (v.r + 12)
       ctx.hash:queryCircle(v.x, v.y, v.r + 12, vprobe)
       if probeBest > 0 then
-        ctx.enemies.damage(probeBest, 5 * Stats.value("villagerDamage"))
+        ctx.enemies.damage(probeBest, 5 * Stats.value("villagerDamage") * Villagers.combatMul(v), "physical")
         v.atk = 1.0
         Particles.blood(v.x, v.y, 3)
       end
@@ -939,6 +1098,9 @@ end
 
 function Villagers.update(dt, ctx)
   repathBudget = REPATH_BUDGET
+  if Villagers.riteFervor > 0 then
+    Villagers.riteFervor = math.max(0, Villagers.riteFervor - dt)
+  end
   local list = Villagers.list
   for i = 1, #list do
     updateVillager(list[i], dt, ctx)
@@ -1140,8 +1302,8 @@ function Villagers.unassignCrew(b)
   return false
 end
 
-function Villagers.startSacrifice(v, b)
-  if not v or v.dead or v.confined or v.age == "child" or v.job == "sacrifice" or v.job == "crew"
+function Villagers.startSacrifice(v, b, purpose)
+  if not v or v.dead or v.undead or v.confined or v.age == "child" or v.job == "sacrifice" or v.job == "crew"
     or v.soldier or v.construct or v.job == "research" or v.job == "conceive"
     or v.job == "pray" or v.job == "witch" or v.job == "prophet" or v.job == "necro"
     or v.job == "sword" or v.job == "archer" then
@@ -1151,6 +1313,7 @@ function Villagers.startSacrifice(v, b)
   v.job = "sacrifice"
   v.state = "walking"
   v.altar = b
+  v.ritual = purpose
   v.node = nil
   v.buildTarget = 0
   return true
@@ -1181,7 +1344,7 @@ end
 -- A servant walks to the village heart and dies there. `purpose` is
 -- "ascend" (default) or "heal".
 function Villagers.startHeartSacrifice(v, purpose)
-  if not v or v.dead or v.confined or v.age == "child" or v.job == "crew" or v.job == "research"
+  if not v or v.dead or v.undead or v.confined or v.age == "child" or v.job == "crew" or v.job == "research"
     or v.soldier or v.construct or v.job == "conceive" or v.job == "sacrifice"
     or v.job == "pray" or v.job == "witch" or v.job == "prophet" or v.job == "necro"
     or v.job == "sword" or v.job == "archer" then
@@ -1414,9 +1577,12 @@ end
 
 -- Same-sex households cannot conceive, but both partners work harder.
 function Villagers.workMul(v)
+  local m = 1
   local c = Villagers.coupleOf(v)
-  if c and not c.fertile then return vData.unionWorkMul or 1.15 end
-  return 1
+  if c and not c.fertile then m = vData.unionWorkMul or 1.15 end
+  m = m * (1 + Villagers.traitWork(v)) * Villagers.devotionMul()
+  if Villagers.riteFervor > 0 then m = m * 1.2 end
+  return m
 end
 
 function Villagers.researchRateAt(b)
@@ -1671,8 +1837,8 @@ advanceMonths = function(n, ctx)
       if v.growLeft <= 0 then
         v.age = "adult"
         v.r = vData.r
-        v.hp = vData.hp
-        v.maxHp = vData.hp
+        v.maxHp = math.max(1, math.floor(vData.hp * Villagers.traitHpMul(v)))
+        v.hp = v.maxHp
       end
     end
   end
@@ -1706,8 +1872,7 @@ advanceMonths = function(n, ctx)
             baby.age = "child"
             baby.growLeft = vData.growMonths
             baby.r = vData.childR
-            baby.hp = math.max(1, math.floor(vData.hp / 2))
-            baby.maxHp = vData.hp
+            Villagers.inheritTraits(baby, c.a, c.b)
             c.pregnant = false
             if Villagers.onNotice then Villagers.onNotice("A child is born to the flock", nil) end
           else
@@ -1720,7 +1885,7 @@ advanceMonths = function(n, ctx)
 end
 
 -- Rebuild villagers + couples from a save snapshot. Callbacks are preserved.
-function Villagers.load(vlist, clist, requestId, deaths, conceived, seenEpoch, mobilized, vesselId, soldierDeaths, golemDeaths)
+function Villagers.load(vlist, clist, requestId, deaths, conceived, seenEpoch, mobilized, vesselId, soldierDeaths, golemDeaths, devotion, riteFervor)
   Villagers.list = {}
   Villagers.couples = {}
   Villagers.request = nil
@@ -1749,9 +1914,17 @@ function Villagers.load(vlist, clist, requestId, deaths, conceived, seenEpoch, m
       confined = r.confined or false, mob = r.mob,
       age = r.age or "adult", growLeft = r.growLeft or 0,
       coupleId = nil,
+      name = r.name,
+      traits = r.traits,
       path = nil, pathI = 0, pathDone = false, pathVersion = nil, blockedTime = 0,
     }
     if r.nodeIndex and Nodes.list[r.nodeIndex] then v.node = Nodes.list[r.nodeIndex] end
+    if not v.name then v.name = randomName(v.sex) end
+    if not v.traits or #v.traits == 0 then Villagers.rollTraits(v) end
+    if v.construct or v.undead then
+      v.traits = {}
+      if v.construct then v.name = nil end
+    end
     Villagers.list[idx] = v
     byId[v.id] = v
     if v.id > maxId then maxId = v.id end
@@ -1767,6 +1940,7 @@ function Villagers.load(vlist, clist, requestId, deaths, conceived, seenEpoch, m
       id = cr.id, house = cr.house, a = a, b = b, fertile = fertile,
       pregnant = cr.pregnant, monthsLeft = cr.monthsLeft, askIn = cr.askIn, pending = cr.pending,
       chosen = cr.chosen, conceived = cr.conceived, conceiving = cr.conceiving, altar = cr.altar,
+      vesselPower = cr.vesselPower,
     }
     if c.a then c.a.coupleId = c.id end
     if c.b then c.b.coupleId = c.id end
@@ -1782,6 +1956,8 @@ function Villagers.load(vlist, clist, requestId, deaths, conceived, seenEpoch, m
   Villagers.deaths = deaths or 0
   Villagers.soldierDeaths = soldierDeaths or 0
   Villagers.golemDeaths = golemDeaths or 0
+  Villagers.devotion = devotion or 50
+  Villagers.riteFervor = riteFervor or 0
   Villagers.conceived = conceived or false
   Villagers.failReason = nil
   Villagers.seenEpoch = seenEpoch or 0

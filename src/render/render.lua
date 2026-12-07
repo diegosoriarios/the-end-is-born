@@ -45,6 +45,8 @@ local C = {
   candleHi = { 1, 0.85, 0.45 },
   wall = { 0.44, 0.41, 0.51 },
   wallLine = { 0.17, 0.15, 0.22 },
+  gate = { 0.46, 0.32, 0.20 },
+  gateHi = { 0.70, 0.54, 0.32 },
   wallFlash = { 1, 0.9, 0.7 },
   flash = { 1, 0.96, 0.90 },
   hpBar = { 0.35, 0.9, 0.4 },
@@ -284,17 +286,28 @@ function Render.walls()
     local hpFrac = W.hp[i] / W.maxHp[i]
     local b = 0.6 + 0.4 * hpFrac
     shadow(x + T / 2, y + T - 3, T / 2 - 2, 3)
-    love.graphics.setColor(C.wall[1] * b, C.wall[2] * b, C.wall[3] * b)
-    love.graphics.rectangle("fill", x + 1, y + 1, T - 2, T - 2, 2)
-    love.graphics.setColor(C.wallLine)
-    love.graphics.line(x + 1, y + T / 2, x + T - 1, y + T / 2)
-    love.graphics.line(x + T / 2, y + 1, x + T / 2, y + T / 2)
-    love.graphics.line(x + T / 4, y + T / 2, x + T / 4, y + T - 1)
-    love.graphics.line(x + T * 3 / 4, y + T / 2, x + T * 3 / 4, y + T - 1)
-    love.graphics.setColor(C.stoneHi[1] * b, C.stoneHi[2] * b, C.stoneHi[3] * b)
-    love.graphics.line(x + 2, y + 2, x + T - 2, y + 2)
-    love.graphics.setColor(C.wallLine)
-    love.graphics.rectangle("line", x + 1, y + 1, T - 2, T - 2, 2)
+    if W.gate[i] then
+      love.graphics.setColor(C.gate[1] * b, C.gate[2] * b, C.gate[3] * b)
+      love.graphics.rectangle("fill", x + 1, y + 1, T - 2, T - 2, 2)
+      love.graphics.setColor(C.gateHi[1] * b, C.gateHi[2] * b, C.gateHi[3] * b)
+      for k = 0, 3 do
+        love.graphics.rectangle("fill", x + 5 + k * 7, y + 4, 2.5, T - 8, 1)
+      end
+      love.graphics.setColor(C.wallLine)
+      love.graphics.rectangle("line", x + 1, y + 1, T - 2, T - 2, 2)
+    else
+      love.graphics.setColor(C.wall[1] * b, C.wall[2] * b, C.wall[3] * b)
+      love.graphics.rectangle("fill", x + 1, y + 1, T - 2, T - 2, 2)
+      love.graphics.setColor(C.wallLine)
+      love.graphics.line(x + 1, y + T / 2, x + T - 1, y + T / 2)
+      love.graphics.line(x + T / 2, y + 1, x + T / 2, y + T / 2)
+      love.graphics.line(x + T / 4, y + T / 2, x + T / 4, y + T - 1)
+      love.graphics.line(x + T * 3 / 4, y + T / 2, x + T * 3 / 4, y + T - 1)
+      love.graphics.setColor(C.stoneHi[1] * b, C.stoneHi[2] * b, C.stoneHi[3] * b)
+      love.graphics.line(x + 2, y + 2, x + T - 2, y + 2)
+      love.graphics.setColor(C.wallLine)
+      love.graphics.rectangle("line", x + 1, y + 1, T - 2, T - 2, 2)
+    end
     if W.flash[i] > 0 then
       love.graphics.setColor(C.wallFlash[1], C.wallFlash[2], C.wallFlash[3], math.min(1, W.flash[i] * 8))
       love.graphics.rectangle("fill", x + 1, y + 1, T - 2, T - 2, 2)
@@ -305,6 +318,10 @@ end
 function Render.villagers(S)
   local list = Villagers.list
   local sel = S.selection and S.selection.villager or nil
+  local selectedSet = {}
+  if S.selectedUnits then
+    for i = 1, #S.selectedUnits do selectedSet[S.selectedUnits[i]] = true end
+  end
   local pairA = S.pairPick and S.pairPick.a or nil
   local pairB = S.pairPick and S.pairPick.b or nil
   love.graphics.setLineWidth(1)
@@ -394,9 +411,11 @@ function Render.villagers(S)
         love.graphics.setColor(C.flash[1], C.flash[2], C.flash[3], math.min(1, v.flash * 9))
         love.graphics.circle("fill", x, y, v.r)
       end
-      if v == sel then
+      if v == sel or selectedSet[v] then
         love.graphics.setColor(C.select)
+        love.graphics.setLineWidth(v == sel and 2 or 1)
         love.graphics.circle("line", x, y, v.r + 3)
+        love.graphics.setLineWidth(1)
       end
     end
   end
@@ -674,6 +693,35 @@ local function drawClayPit(x, y)
   love.graphics.ellipse("line", x, y - 1, 13, 8)
 end
 
+local function drawGrove(x, y)
+  shadow(x, y + 10, 14, 4)
+  love.graphics.setColor(0.24, 0.36, 0.18)
+  love.graphics.ellipse("fill", x, y + 5, 14, 6)
+  local trees = { { -8, 0, 4 }, { 0, -4, 5 }, { 8, 1, 4 } }
+  for i = 1, #trees do
+    local tx, ty, r = x + trees[i][1], y + trees[i][2], trees[i][3]
+    love.graphics.setColor(0.30, 0.22, 0.13)
+    love.graphics.rectangle("fill", tx - 1, ty + 1, 2, 6, 1)
+    love.graphics.setColor(C.treeCanopyDark)
+    love.graphics.circle("fill", tx, ty - 2, r + 2)
+    love.graphics.setColor(C.treeCanopy)
+    love.graphics.circle("fill", tx, ty - 3, r)
+  end
+end
+
+local function drawQuarry(x, y)
+  shadow(x, y + 10, 15, 4)
+  love.graphics.setColor(0.25, 0.23, 0.27)
+  love.graphics.rectangle("fill", x - 14, y - 6, 28, 18, 3)
+  love.graphics.setColor(0.40, 0.38, 0.44)
+  love.graphics.polygon("fill", x - 11, y + 6, x - 6, y - 8, x + 2, y - 4, x + 8, y - 10, x + 12, y + 6)
+  love.graphics.setColor(C.rockHi)
+  love.graphics.circle("fill", x - 4, y - 2, 3)
+  love.graphics.circle("fill", x + 5, y - 4, 2.5)
+  love.graphics.setColor(0.13, 0.12, 0.15)
+  love.graphics.rectangle("line", x - 14, y - 6, 28, 18, 3)
+end
+
 local function drawKiln(x, y)
   shadow(x, y + 11, 15, 5)
   love.graphics.setColor(0.28, 0.20, 0.14)
@@ -735,8 +783,11 @@ local RENDERERS = {
   clay_pit = drawClayPit,
   kiln = drawKiln,
   idol = drawIdol,
+  grove = drawGrove,
+  quarry = drawQuarry,
   arrow_tower = function(x, y) drawTower(x, y, false) end,
   ballista = function(x, y) drawTower(x, y, true) end,
+  gate = drawGeneric,
 }
 
 function Render.buildings(S)

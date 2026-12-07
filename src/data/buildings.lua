@@ -9,11 +9,14 @@ return {
   wall = { name = "Wall", role = "wall", render = "wall", category = "defense", order = 1,
     hp = 300, cost = { wood = 5 } },
 
-  arrow_tower = { name = "Arrow Tower", role = "tower", render = "arrow_tower", category = "defense", order = 2,
+  gate = { name = "Gate", role = "gate", render = "gate", category = "defense", order = 2,
+    hp = 240, cost = { wood = 8, stone = 4 } },
+
+  arrow_tower = { name = "Arrow Tower", role = "tower", render = "arrow_tower", category = "defense", order = 3,
     range = 170, fireInterval = 0.75, damage = 14, projectileSpeed = 420, hp = 180,
     cost = { wood = 20, stone = 10 }, buildTime = 6, crew = 1 },
 
-  ballista = { name = "Ballista", role = "tower", render = "ballista", category = "defense", order = 3,
+  ballista = { name = "Ballista", role = "tower", render = "ballista", category = "defense", order = 4,
     range = 260, fireInterval = 2.2, damage = 60, projectileSpeed = 560, hp = 240,
     cost = { wood = 40, stone = 25 }, buildTime = 10, crew = 2, age = "blood" },
 
@@ -98,4 +101,14 @@ return {
   clay_idol = { name = "Clay Idol", role = "idol", render = "idol", category = "occult", order = 18,
     hp = 120, cost = { clay = 40, stone = 20 }, buildTime = 10, age = "bones",
     faithRate = 0.10, color = { 0.56, 0.42, 0.30 } },
+
+  grove = { name = "Forester's Grove", role = "grove", render = "grove", category = "economy", order = 19,
+    hp = 160, cost = { wood = 35, stone = 15 }, buildTime = 8, age = "blood",
+    node = { kind = "tree", res = "wood", amount = 60, regen = 0.10, r = 9 },
+    color = { 0.28, 0.44, 0.24 } },
+
+  quarry = { name = "Quarry", role = "quarry", render = "quarry", category = "economy", order = 20,
+    hp = 200, cost = { wood = 45, stone = 20 }, buildTime = 10, age = "blood",
+    node = { kind = "rock", res = "stone", amount = 55, regen = 0.08, r = 9 },
+    color = { 0.48, 0.46, 0.50 } },
 }

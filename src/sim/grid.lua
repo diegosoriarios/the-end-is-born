@@ -4,6 +4,7 @@ Grid.OCC_NONE = 0
 Grid.OCC_WALL = 1
 Grid.OCC_VILLAGE = 2
 Grid.OCC_BUILD = 3
+Grid.OCC_GATE = 4
 
 -- Occupancy changes bump `version` so cached villager paths can be discarded.
 function Grid.touch()
@@ -50,9 +51,15 @@ function Grid.occAtTile(gx, gy)
   return Grid.occupancy[Grid.cellIndex(gx, gy)]
 end
 
+-- Villagers may pass through gates; enemies treat them as walls.
 function Grid.isSolidTile(gx, gy)
   local o = Grid.occAtTile(gx, gy)
   return o == Grid.OCC_WALL or o == Grid.OCC_BUILD
+end
+
+function Grid.isSolidForEnemies(gx, gy)
+  local o = Grid.occAtTile(gx, gy)
+  return o == Grid.OCC_WALL or o == Grid.OCC_BUILD or o == Grid.OCC_GATE
 end
 
 -- Nearest walkable tile, searched in growing square rings. Returns nil when the
