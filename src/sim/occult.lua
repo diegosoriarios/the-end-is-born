@@ -55,6 +55,12 @@ function Occult.faithRateAt(i)
   return (d and d.faithRate or 0) * Villagers.countAt("pray", i) * Stats.value("faithRate")
 end
 
+function Occult.idolFaithRateAt(i)
+  local d = buildingData[Buildings.kind[i]]
+  if not d or Buildings.role[i] ~= "idol" then return 0 end
+  return (d.faithRate or 0) * Stats.value("faithRate")
+end
+
 function Occult.brewRateAt(i)
   return Villagers.countAt("witch", i) * WITCH_RATE * Stats.value("brewSpeed")
 end
@@ -62,8 +68,12 @@ end
 function Occult.totalFaithRate()
   local rate = 0
   for i = 1, Buildings.n do
-    if Buildings.built[i] and Buildings.role[i] == "chapel" then
-      rate = rate + Occult.faithRateAt(i)
+    if Buildings.built[i] then
+      if Buildings.role[i] == "chapel" then
+        rate = rate + Occult.faithRateAt(i)
+      elseif Buildings.role[i] == "idol" then
+        rate = rate + Occult.idolFaithRateAt(i)
+      end
     end
   end
   return rate
@@ -75,6 +85,8 @@ function Occult.update(dt, S)
     if Buildings.built[i] then
       if Buildings.role[i] == "chapel" then
         faith = faith + Occult.faithRateAt(i)
+      elseif Buildings.role[i] == "idol" then
+        faith = faith + Occult.idolFaithRateAt(i)
       elseif Buildings.role[i] == "coven" and Occult.charges < MAX_CHARGES then
         local rate = Occult.brewRateAt(i)
         if rate > 0 then

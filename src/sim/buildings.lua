@@ -11,6 +11,8 @@ local Buildings = {
   isTower = {}, role = {},
   project = {}, rprogress = {}, researchers = {},
   graves = {},
+  trainKind = {}, trainProgress = {},
+  golemKind = {}, golemProgress = {},
 }
 
 -- Ordered list of buildable kinds (build bar + number keys), from data.
@@ -122,6 +124,10 @@ function Buildings.place(gx, gy, kind, instant)
   Buildings.rprogress[i] = 0
   Buildings.researchers[i] = 0
   Buildings.graves[i] = 0
+  Buildings.trainKind[i] = nil
+  Buildings.trainProgress[i] = 0
+  Buildings.golemKind[i] = nil
+  Buildings.golemProgress[i] = 0
   local c = Grid.cellIndex(gx, gy)
   index[c] = i
   Grid.occupancy[c] = Grid.OCC_BUILD
@@ -139,6 +145,10 @@ function Buildings.remove(i)
   Grid.occupancy[c] = Grid.OCC_NONE
   Particles.dust(Buildings.x[i], Buildings.y[i], 12)
   Camera.shake(4, 0.3)
+  Buildings.trainKind[i] = nil
+  Buildings.trainProgress[i] = 0
+  Buildings.golemKind[i] = nil
+  Buildings.golemProgress[i] = 0
   if i ~= n then
     Buildings.kind[i] = Buildings.kind[n]
     Buildings.gx[i] = Buildings.gx[n]
@@ -159,6 +169,10 @@ function Buildings.remove(i)
     Buildings.rprogress[i] = Buildings.rprogress[n]
     Buildings.researchers[i] = Buildings.researchers[n]
     Buildings.graves[i] = Buildings.graves[n]
+    Buildings.trainKind[i] = Buildings.trainKind[n]
+    Buildings.trainProgress[i] = Buildings.trainProgress[n]
+    Buildings.golemKind[i] = Buildings.golemKind[n]
+    Buildings.golemProgress[i] = Buildings.golemProgress[n]
     index[Grid.cellIndex(Buildings.gx[i], Buildings.gy[i])] = i
     movedFrom, movedTo = n, i
   end
@@ -202,6 +216,10 @@ function Buildings.load(list)
     Buildings.rprogress[i] = b.rprogress or 0
     Buildings.researchers[i] = 0
     Buildings.graves[i] = b.graves or 0
+    Buildings.trainKind[i] = b.trainKind
+    Buildings.trainProgress[i] = b.trainProgress or 0
+    Buildings.golemKind[i] = b.golemKind
+    Buildings.golemProgress[i] = b.golemProgress or 0
     local c = Grid.cellIndex(b.gx, b.gy)
     index[c] = i
     Grid.occupancy[c] = Grid.OCC_BUILD
@@ -226,6 +244,10 @@ function Buildings.upgrade(i, newKind)
   if Buildings.crewCount[i] > Buildings.maxCrew[i] then Buildings.crewCount[i] = Buildings.maxCrew[i] end
   Buildings.project[i] = nil
   Buildings.rprogress[i] = 0
+  Buildings.trainKind[i] = nil
+  Buildings.trainProgress[i] = 0
+  Buildings.golemKind[i] = nil
+  Buildings.golemProgress[i] = 0
   Particles.dust(Buildings.x[i], Buildings.y[i], 10)
   changed()
   return true

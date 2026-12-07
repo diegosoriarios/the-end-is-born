@@ -38,21 +38,42 @@ function Ages.next() return ageData[Ages.current + 1] end
 function Ages.isEnd() return Ages.current >= #ageData end
 function Ages.reached(id) return byId[id] ~= nil and Ages.current >= byId[id] end
 
--- Buildings unlocked once the given age is reached (no age = start kit).
+-- Buildings unlocked once the given age is reached (no age = start kit) and
+-- any required research has been purchased.
 function Ages.unlocked(kind)
   local d = buildingData[kind]
   if not d then return false end
-  if not d.age then return true end
-  return Ages.reached(d.age)
+  if d.age and not Ages.reached(d.age) then return false end
+  if d.requiresResearch then
+    local Research = require("src.sim.research")
+    if not Research.has(d.requiresResearch) then return false end
+  end
+  return true
+end
+
+-- True when the age gate is open, regardless of research locks. Used to keep
+-- research-locked buildings visible (with a lock label) in the build bar.
+function Ages.ageVisible(kind)
+  local d = buildingData[kind]
+  return d ~= nil and (not d.age or Ages.reached(d.age))
 end
 
 -- A kind's unlock requirement text for the build bar (nil if always available).
 function Ages.lockLabel(kind)
   local d = buildingData[kind]
-  if not d or not d.age then return nil end
-  if Ages.reached(d.age) then return nil end
-  local a = ageData[byId[d.age]]
-  return a and a.name or d.age
+  if not d then return nil end
+  if d.age and not Ages.reached(d.age) then
+    local a = ageData[byId[d.age]]
+    return a and a.name or d.age
+  end
+  if d.requiresResearch then
+    local Research = require("src.sim.research")
+    if not Research.has(d.requiresResearch) then
+      local def = Research.def(d.requiresResearch)
+      return def and def.name or d.requiresResearch
+    end
+  end
+  return nil
 end
 
 -- Checklist objectives tagged with an age id.

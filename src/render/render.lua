@@ -60,11 +60,18 @@ local C = {
   rock = { 0.53, 0.53, 0.60 },
   rockDark = { 0.32, 0.32, 0.40 },
   rockHi = { 0.68, 0.68, 0.75 },
+  clay = { 0.62, 0.42, 0.26 },
+  clayDark = { 0.36, 0.23, 0.14 },
+  clayHi = { 0.78, 0.58, 0.36 },
+  golem = { 0.58, 0.44, 0.30 },
+  firedGolem = { 0.70, 0.34, 0.22 },
   villagerM = { 0.45, 0.42, 0.82 },
   villagerF = { 0.82, 0.46, 0.70 },
   villagerChildM = { 0.66, 0.63, 0.92 },
   villagerChildF = { 0.92, 0.63, 0.85 },
   undead = { 0.56, 0.70, 0.56 },
+  soldier = { 0.62, 0.42, 0.32 },
+  soldierHood = { 0.34, 0.22, 0.20 },
   villagerHood = { 0.28, 0.24, 0.52 },
   villagerHoodF = { 0.52, 0.26, 0.44 },
   villagerFace = { 0.07, 0.06, 0.11 },
@@ -80,6 +87,7 @@ local RES_COLOR = {
   wood = { 0.55, 0.38, 0.20 },
   food = { 0.90, 0.30, 0.35 },
   stone = { 0.65, 0.65, 0.72 },
+  clay = { 0.68, 0.44, 0.26 },
 }
 
 local enemyBatch, kindQuads
@@ -223,6 +231,20 @@ function Render.nodes()
         love.graphics.polygon("fill", nd.x - 6, nd.y + 4, nd.x - 4, nd.y - 3, nd.x, nd.y - 6, nd.x + 5, nd.y - 1, nd.x + 5, nd.y + 4)
         love.graphics.setColor(C.rockHi)
         love.graphics.polygon("fill", nd.x - 3, nd.y - 2, nd.x, nd.y - 5, nd.x + 2, nd.y - 1)
+      elseif nd.kind == "clay" or nd.kind == "claypit" then
+        shadow(nd.x, nd.y + 4, 8, 3)
+        love.graphics.setColor(C.clayDark)
+        love.graphics.ellipse("fill", nd.x, nd.y + 2, 8, 5)
+        love.graphics.setColor(C.clay)
+        love.graphics.ellipse("fill", nd.x - 1, nd.y, 7, 4)
+        love.graphics.setColor(C.clayHi)
+        love.graphics.ellipse("fill", nd.x - 2, nd.y - 1, 3, 1.6)
+        local dots = math.ceil(nd.amount / 8)
+        love.graphics.setColor(C.clayDark)
+        for k = 1, math.min(dots, 6) do
+          local a = k * 1.7
+          love.graphics.circle("fill", nd.x + math.cos(a) * 5, nd.y + math.sin(a) * 3, 1.2)
+        end
       end
     end
   end
@@ -299,15 +321,20 @@ function Render.villagers(S)
         love.graphics.setColor(0.72, 0.22, 0.95, 0.30 + 0.22 * pulse)
         love.graphics.circle("fill", x, y, v.r + 6 + pulse * 3)
       end
-      if v.undead then
+      if v.construct then
+        love.graphics.setColor(v.golemKind == "fired_golem" and C.firedGolem or C.golem)
+      elseif v.undead then
         love.graphics.setColor(C.undead)
+      elseif v.soldier then
+        love.graphics.setColor(C.soldier)
       elseif v.age == "child" then
         love.graphics.setColor(v.sex == "f" and C.villagerChildF or C.villagerChildM)
       else
         love.graphics.setColor(v.sex == "f" and C.villagerF or C.villagerM)
       end
       love.graphics.circle("fill", x, y, v.r)
-      love.graphics.setColor(v.sex == "f" and C.villagerHoodF or C.villagerHood)
+      love.graphics.setColor(v.construct and C.clayDark
+        or (v.soldier and C.soldierHood or (v.sex == "f" and C.villagerHoodF or C.villagerHood)))
       love.graphics.arc("fill", x, y, v.r + 0.6, math.pi, 2 * math.pi)
       love.graphics.setColor(C.villagerFace)
       love.graphics.circle("fill", x, y - v.r * 0.12, v.r * 0.56)
@@ -325,6 +352,20 @@ function Render.villagers(S)
         love.graphics.setColor(0.88, 0.36, 0.32)
         love.graphics.setLineWidth(2)
         love.graphics.line(x + v.r, y - v.r * 0.2, x + v.r + 5, y - v.r - 5)
+        love.graphics.setLineWidth(1)
+      elseif v.soldier then
+        love.graphics.setColor(v.unitKind == "archer" and 0.80 or 0.86, 0.78, 0.52)
+        love.graphics.setLineWidth(2)
+        if v.unitKind == "archer" then
+          love.graphics.arc("line", "open", x, y - v.r * 0.4, v.r + 4, -1.1, 1.1)
+        else
+          love.graphics.line(x + v.r, y - v.r * 0.5, x + v.r + 6, y + v.r * 0.3)
+        end
+        love.graphics.setLineWidth(1)
+      elseif v.construct then
+        love.graphics.setColor(C.clayHi)
+        love.graphics.setLineWidth(2)
+        love.graphics.line(x - v.r * 0.7, y + v.r * 0.1, x + v.r * 0.7, y + v.r * 0.1)
         love.graphics.setLineWidth(1)
       end
       if c and (c.chosen or Villagers.vesselId == c.id) then
@@ -620,6 +661,48 @@ local function drawCatacomb(x, y)
   love.graphics.rectangle("fill", x - 14, y - 10, 28, 2)
 end
 
+local function drawClayPit(x, y)
+  shadow(x, y + 10, 14, 4)
+  love.graphics.setColor(C.clayDark)
+  love.graphics.ellipse("fill", x, y + 2, 15, 10)
+  love.graphics.setColor(C.clay)
+  love.graphics.ellipse("fill", x, y - 1, 13, 8)
+  love.graphics.setColor(C.clayHi)
+  love.graphics.ellipse("fill", x - 3, y - 3, 5, 3)
+  love.graphics.setColor(0.20, 0.14, 0.09)
+  love.graphics.setLineWidth(1)
+  love.graphics.ellipse("line", x, y - 1, 13, 8)
+end
+
+local function drawKiln(x, y)
+  shadow(x, y + 11, 15, 5)
+  love.graphics.setColor(0.28, 0.20, 0.14)
+  love.graphics.rectangle("fill", x - 14, y - 6, 28, 20, 3)
+  love.graphics.setColor(0.62, 0.38, 0.22)
+  love.graphics.rectangle("fill", x - 11, y - 10, 22, 18, 3)
+  love.graphics.setColor(0.16, 0.10, 0.08)
+  love.graphics.rectangle("fill", x - 5, y + 2, 10, 12, 2)
+  local glow = 0.55 + 0.35 * math.sin(now * 5)
+  love.graphics.setColor(1.0, 0.52, 0.18, glow)
+  love.graphics.rectangle("fill", x - 4, y + 5, 8, 8, 2)
+  love.graphics.setColor(0.22, 0.13, 0.09)
+  love.graphics.rectangle("line", x - 11, y - 10, 22, 24, 3)
+  love.graphics.setColor(0.72, 0.48, 0.28)
+  love.graphics.rectangle("fill", x - 8, y - 14, 16, 4, 1)
+end
+
+local function drawIdol(x, y)
+  shadow(x, y + 9, 11, 4)
+  love.graphics.setColor(C.clayDark)
+  love.graphics.polygon("fill", x - 10, y + 8, x - 6, y - 12, x, y - 18, x + 6, y - 12, x + 10, y + 8)
+  love.graphics.setColor(C.clay)
+  love.graphics.polygon("fill", x - 7, y + 7, x - 4, y - 10, x, y - 15, x + 4, y - 10, x + 7, y + 7)
+  love.graphics.setColor(C.clayHi)
+  love.graphics.circle("fill", x, y - 10, 3)
+  love.graphics.setColor(0.18, 0.10, 0.08)
+  love.graphics.polygon("line", x - 10, y + 8, x - 6, y - 12, x, y - 18, x + 6, y - 12, x + 10, y + 8)
+end
+
 local function drawSpire(x, y)
   shadow(x, y + 10, 12, 4)
   love.graphics.setColor(0.20, 0.17, 0.28)
@@ -649,6 +732,9 @@ local RENDERERS = {
   barracks = drawBarracks,
   archery = drawArchery,
   catapult = drawCatapult,
+  clay_pit = drawClayPit,
+  kiln = drawKiln,
+  idol = drawIdol,
   arrow_tower = function(x, y) drawTower(x, y, false) end,
   ballista = function(x, y) drawTower(x, y, true) end,
 }
@@ -684,9 +770,11 @@ function Render.buildings(S)
       elseif d.role == "necro" then
         crewPips(x, y + 18, Villagers.countAt("necro", i), d.necroSlots or 0)
       elseif d.role == "barracks" then
-        crewPips(x, y + 18, Villagers.countAt("sword", i), d.companySlots or 0)
+        crewPips(x, y + 18, Villagers.countAt("sword", i), d.armyCap or 0)
       elseif d.role == "archery" then
-        crewPips(x, y + 18, Villagers.countAt("archer", i), d.companySlots or 0)
+        crewPips(x, y + 18, Villagers.countAt("archer", i), d.armyCap or 0)
+      elseif d.role == "kiln" then
+        crewPips(x, y + 18, Villagers.countGolems(i), d.golemSlots or 0)
       end
       if B.flash[i] > 0 then
         local half = d.role == "tower" and ((d.render == "ballista") and 13 or 12) or 14

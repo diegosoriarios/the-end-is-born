@@ -36,10 +36,10 @@ return {
   {
     id = "first_company", age = "blood",
     name = "The first company",
-    desc = "Assign 3 swordsmen at a Barracks",
+    desc = "Train 3 brainwashed swordsmen at a Barracks",
     requires = { "raise_altar" },
-    condition = function(S) return S.villagers.jobCount("sword") >= 3 end,
-    progress = function(S) return math.min(S.villagers.jobCount("sword"), 3), 3 end,
+    condition = function(S) return S.villagers.countArmy("sword") >= 3 end,
+    progress = function(S) return math.min(S.villagers.countArmy("sword"), 3), 3 end,
   },
   {
     id = "first_blood", age = "blood",
@@ -116,11 +116,11 @@ return {
   },
   {
     id = "arrow_volley", age = "chosen",
-    name = "A rain of arrows",
-    desc = "Assign 3 archers at an Archery Range",
+    name = "A volley of arrows",
+    desc = "Train 3 brainwashed archers at an Archery Range",
     requires = { "first_company" },
-    condition = function(S) return S.villagers.jobCount("archer") >= 3 end,
-    progress = function(S) return math.min(S.villagers.jobCount("archer"), 3), 3 end,
+    condition = function(S) return S.villagers.countArmy("archer") >= 3 end,
+    progress = function(S) return math.min(S.villagers.countArmy("archer"), 3), 3 end,
   },
   {
     id = "fields_red", age = "chosen",

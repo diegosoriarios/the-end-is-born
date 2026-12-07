@@ -12,6 +12,8 @@ return {
   childR = 3,
   unionWorkMul = 1.15,
   warrior = { hp = 45, damage = 9, attackInterval = 1.1, speed = 62, r = 6, detectRange = 360 },
-  swordsman = { damage = 7, attackInterval = 0.9, detectRange = 420, rallyDist = 18 },
-  archer = { damage = 5, attackInterval = 1.4, range = 260, detectRange = 360, rallyDist = 18 },
+  swordsman = { hp = 55, damage = 7, attackInterval = 0.9, speed = 62, r = 6, detectRange = 420, rallyDist = 18 },
+  archer = { hp = 35, damage = 5, attackInterval = 1.4, speed = 60, r = 5, range = 260, detectRange = 360, rallyDist = 18 },
+  golem = { hp = 170, damage = 13, attackInterval = 1.6, speed = 36, r = 8, detectRange = 280 },
+  fired_golem = { hp = 110, damage = 9, attackInterval = 2.0, speed = 32, r = 7, range = 220, projectileSpeed = 320, detectRange = 340 },
 }

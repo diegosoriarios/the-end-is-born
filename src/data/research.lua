@@ -3,6 +3,15 @@
 -- and add progress. `time` is in researcher-seconds (N researchers finish in
 -- time/N). `effect` feeds the Stats modifier channels.
 return {
+  brainwash = { name = "Light Brainwash", desc = "Unlock Barracks and Archery Range", age = "blood", tier = 1,
+    cost = { food = 40, wood = 40 }, time = 24, effect = {} },
+
+  rammed_earth = { name = "Rammed Earth", desc = "+25% wall hp", age = "blood", tier = 1,
+    cost = { clay = 30, wood = 20 }, time = 24, effect = { wallHp = 0.25 } },
+
+  kiln_firing = { name = "Kiln Firing", desc = "Unlock Fired Golems at the Kiln", age = "bones", tier = 1,
+    cost = { clay = 60, stone = 30 }, time = 30, effect = { golemDamage = 0.15 } },
+
   sharp_bolts = { name = "Sharpened Bolts", desc = "+15% tower damage", age = "blood", tier = 1,
     cost = { wood = 40 }, time = 20, effect = { towerDamage = 0.15 } },
 

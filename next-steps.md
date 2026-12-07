@@ -6,7 +6,7 @@
 >
 > **Necromancy status:** the Catacomb, corpse economy, necromancer job, undead warrior combat, two necromancy research projects, two customs, and an `--necro` harness are implemented.
 >
-> **Military status:** Barracks swordsmen, Archery Range archers, Catapult splash artillery, three military research projects, two customs, and a `--company` harness are implemented.
+> **Military status:** Barracks swordsmen, Archery Range archers, Catapult splash artillery, three military research projects, two customs, and a `--company` harness are implemented. The Blood-age **Light Brainwash** research unlocks both military buildings; barracks/archery train brainwashed recruits (army cap, not population) and support release or volunteer conversion. Clay adds renewable Clay Pits, Kiln-fired golems, Rammed Earth walls, and Clay Idol Faith.
 
 The core loop is playable and stable, but it is still a polished prototype rather than a finished game. The remaining gaps fall into the later buckets.
 
@@ -35,7 +35,7 @@ The core loop is playable and stable, but it is still a polished prototype rathe
 
 ### 4. Content depth and long-term play
 
-- **Content roster is growing:** 5 enemy kinds, 15 buildable buildings, 13 research projects, 5 ages, 6 resources, and 18 checklist entries. Most ages are still resource/sacrifice gates rather than new mechanics.
+- **Content roster is growing:** 5 enemy kinds, 18 buildable buildings, 16 research projects, 5 ages, 7 resources, and 18 checklist entries. Most ages are still resource/sacrifice gates rather than new mechanics.
 - **Enemy variety is limited:** all enemies are ground melee/ranged; there are no healers, summoners, flyers, sappers, or siege units.
 - **No building/research branching:** research is a flat list of passive projects; the only building upgrade is School → University.
 - **Villagers lack depth:** no names, traits, needs, morale, equipment, family tree, education, or meaningful childhood behavior.

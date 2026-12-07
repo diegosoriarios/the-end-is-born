@@ -11,8 +11,8 @@ local Audio = require("src.audio.audio")
 local Stats = require("src.sim.stats")
 
 local Villagers = {
-  list = {}, deaths = 0, onSacrificed = nil, onNotice = nil, onHeartSacrifice = nil, onDeath = nil,
-  onUndeadDeath = nil, couples = {}, request = nil, conceived = false, failReason = nil, seenEpoch = 0,
+  list = {}, deaths = 0, soldierDeaths = 0, golemDeaths = 0, onSacrificed = nil, onNotice = nil, onHeartSacrifice = nil, onDeath = nil,
+  onUndeadDeath = nil, onSoldierDeath = nil, onGolemDeath = nil, couples = {}, request = nil, conceived = false, failReason = nil, seenEpoch = 0,
   mobilized = false, vesselId = nil,
 }
 local nextId = 1
@@ -26,6 +26,7 @@ local JOB_LABEL = {
   wood = "Gathering wood",
   food = "Gathering food",
   stone = "Gathering stone",
+  clay = "Gathering clay",
   build = "Building",
   crew = "Crewing defense",
   research = "Researching",
@@ -35,6 +36,7 @@ local JOB_LABEL = {
   necro = "Necromancy",
   sword = "Swordsman",
   archer = "Archer",
+  golem = "Construct",
   shelter = "Sheltering",
   home = "At home",
   sacrifice = "Walking to the altar",
@@ -95,11 +97,15 @@ end
 function Villagers.clear()
   Villagers.list = {}
   Villagers.deaths = 0
+  Villagers.soldierDeaths = 0
+  Villagers.golemDeaths = 0
   Villagers.onSacrificed = nil
   Villagers.onNotice = nil
   Villagers.onHeartSacrifice = nil
   Villagers.onDeath = nil
   Villagers.onUndeadDeath = nil
+  Villagers.onSoldierDeath = nil
+  Villagers.onGolemDeath = nil
   Villagers.couples = {}
   Villagers.request = nil
   Villagers.conceived = false
@@ -131,6 +137,11 @@ function Villagers.spawn(x, y, sex, family)
     dead = false,
     undead = false,
     warrior = false,
+    soldier = false,
+    brainwashed = false,
+    unitKind = nil,
+    construct = false,
+    golemKind = nil,
     guardX = x, guardY = y,
     confined = false,
     mob = nil,
@@ -172,7 +183,11 @@ function Villagers.damage(v, amount)
   if armor > 0 then amount = amount / (1 + armor) end
   v.hp = v.hp - amount
   v.flash = 0.08
-  Particles.blood(v.x, v.y, 1)
+  if v.construct then
+    Particles.dust(v.x, v.y, 1)
+  else
+    Particles.blood(v.x, v.y, 1)
+  end
   Audio.play("hit")
 end
 
@@ -180,11 +195,21 @@ function Villagers.kill(v)
   if v.dead then return end
   v.dead = true
   v.hp = 0
-  Particles.blood(v.x, v.y, 6)
-  Particles.decal(v.x, v.y, "bloodDark")
+  if v.construct then
+    Particles.dust(v.x, v.y, 8)
+  else
+    Particles.blood(v.x, v.y, 6)
+    Particles.decal(v.x, v.y, "bloodDark")
+  end
   Camera.shake(2, 0.2)
   Audio.play("squelch", { pitch = 0.85 })
-  if not v.undead then
+  if v.construct then
+    Villagers.golemDeaths = Villagers.golemDeaths + 1
+    if Villagers.onGolemDeath then Villagers.onGolemDeath(v) end
+  elseif v.soldier then
+    Villagers.soldierDeaths = Villagers.soldierDeaths + 1
+    if Villagers.onSoldierDeath then Villagers.onSoldierDeath(v) end
+  elseif not v.undead then
     Villagers.deaths = Villagers.deaths + 1
     if Villagers.onDeath then Villagers.onDeath(v) end
   elseif Villagers.onUndeadDeath then
@@ -211,6 +236,130 @@ function Villagers.spawnUndeadWarrior(x, y, guardX, guardY)
   v.job, v.state = "warrior", "guarding"
   v.guardX, v.guardY = guardX or x, guardY or y
   return v
+end
+
+local function soldierStats(kind)
+  return vData[kind] or vData.swordsman
+end
+
+-- A brainwashed recruit: a living human who belongs to the army, not the
+-- population. No housing, no couples, no economy jobs.
+function Villagers.spawnSoldier(kind, x, y, building)
+  if kind ~= "archer" then kind = "sword" end
+  local sd = soldierStats(kind)
+  local v = Villagers.spawn(x, y, love.math.random() < 0.5 and "m" or "f", 0)
+  v.soldier = true
+  v.brainwashed = true
+  v.unitKind = kind
+  v.age = "adult"
+  v.growLeft = 0
+  v.hp, v.maxHp = sd.hp or vData.hp, sd.hp or vData.hp
+  v.r = sd.r or vData.r
+  v.speed = sd.speed or vData.speed
+  v.job, v.state = kind, "drilling"
+  v.building = building
+  v.guardX, v.guardY = x, y
+  return v
+end
+
+-- Convert an existing idle servant into a soldier, preserving their identity.
+function Villagers.volunteer(v, kind, building)
+  if kind ~= "archer" then kind = "sword" end
+  if not v or v.dead or v.undead or v.soldier or v.construct or v.confined or v.age == "child" then return false end
+  if v.coupleId or v.job ~= "idle" then return false end
+  if not building or building > Buildings.n or not Buildings.built[building] then return false end
+  local role = kind == "archer" and "archery" or "barracks"
+  if Buildings.role[building] ~= role then return false end
+  local sd = soldierStats(kind)
+  unassignBuilding(v)
+  v.soldier = true
+  v.brainwashed = true
+  v.unitKind = kind
+  v.hp, v.maxHp = sd.hp or vData.hp, sd.hp or vData.hp
+  v.r = sd.r or vData.r
+  v.speed = sd.speed or vData.speed
+  v.job, v.state = kind, "drilling"
+  v.building = building
+  v.node, v.buildTarget, v.altar = nil, 0, nil
+  v.guardX, v.guardY = v.x, v.y
+  return true
+end
+
+-- Return a soldier to the flock as an idle servant. The caller is responsible
+-- for checking housing room.
+function Villagers.releaseSoldier(v)
+  if not v or v.dead or not v.soldier and not v.construct then return false end
+  v.soldier = false
+  v.brainwashed = false
+  v.unitKind = nil
+  v.job, v.state = "idle", "idle"
+  v.building = nil
+  v.speed = nil
+  v.r = vData.r
+  v.maxHp = vData.hp
+  v.hp = math.min(v.hp or v.maxHp, v.maxHp)
+  return true
+end
+
+function Villagers.countArmy(kind)
+  local n = 0
+  local list = Villagers.list
+  for i = 1, #list do
+    local v = list[i]
+    if not v.dead and v.soldier and (not kind or v.unitKind == kind) then n = n + 1 end
+  end
+  return n
+end
+
+function Villagers.soldierAt(b, kind)
+  local list = Villagers.list
+  for i = 1, #list do
+    local v = list[i]
+    if not v.dead and v.soldier and v.building == b and (not kind or v.unitKind == kind) then return v end
+  end
+  return nil
+end
+
+local GOLEM_JOB = { golem = "golem", fired_golem = "golem" }
+
+function Villagers.spawnGolem(kind, x, y, building)
+  if kind ~= "fired_golem" then kind = "golem" end
+  local gd = vData[kind]
+  local v = Villagers.spawn(x, y, "m", 0)
+  v.construct = true
+  v.golemKind = kind
+  v.age = "adult"
+  v.growLeft = 0
+  v.hp, v.maxHp = gd.hp, gd.hp
+  v.r = gd.r
+  v.speed = gd.speed
+  v.job, v.state = GOLEM_JOB[kind] or "golem", "guarding"
+  v.building = building
+  v.guardX, v.guardY = x, y
+  return v
+end
+
+function Villagers.countGolems(building, kind)
+  local n = 0
+  local list = Villagers.list
+  for i = 1, #list do
+    local v = list[i]
+    if not v.dead and v.construct
+      and (not building or v.building == building)
+      and (not kind or v.golemKind == kind) then
+      n = n + 1
+    end
+  end
+  return n
+end
+
+function Villagers.golemAt(b, kind)
+  local list = Villagers.list
+  for i = 1, #list do
+    local v = list[i]
+    if not v.dead and v.construct and v.building == b and (not kind or v.golemKind == kind) then return v end
+  end
+  return nil
 end
 
 function Villagers.countWarriors()
@@ -469,6 +618,14 @@ local function updateCompany(v, dt, ctx)
   local spec = SPECIAL_JOBS[job]
   local b = v.building
   if not b or b > Buildings.n or not Buildings.built[b] or Buildings.role[b] ~= spec.role then
+    if v.soldier then
+      v.building = nil
+      v.state = "guarding"
+      local gx = v.guardX or ctx.village.x
+      local gy = v.guardY or ctx.village.y
+      if not move(v, gx, gy, dt, 18) then v.state = "returning" end
+      return
+    end
     v.job, v.state, v.building = "idle", "idle", nil
     return
   end
@@ -550,10 +707,63 @@ local function updateWarrior(v, dt, ctx)
   if not move(v, gx, gy, dt, 18) then v.state = "returning" end
 end
 
+local function updateGolem(v, dt, ctx)
+  local gd = vData[v.golemKind] or vData.golem
+  local target = nearestEnemyInRange(v, ctx, gd.detectRange or 280)
+  if target > 0 then
+    local E = ctx.enemies
+    local ex, ey = E.x[target], E.y[target]
+    local dx, dy = ex - v.x, ey - v.y
+    local d2 = dx * dx + dy * dy
+    if v.golemKind == "fired_golem" then
+      local range = gd.range or 220
+      if d2 > range * range * 0.8 then
+        move(v, ex, ey, dt, range * 0.8)
+        v.state = "ranging"
+      else
+        v.atk = (v.atk or 0) - dt
+        if v.atk <= 0 then
+          v.atk = gd.attackInterval
+          if ctx.projectiles then
+            ctx.projectiles.spawn(v.x, v.y, ex, ey, gd.projectileSpeed or 320,
+              gd.damage * Stats.value("golemDamage"))
+            Audio.play("shoot")
+          end
+        end
+        v.state = "throwing"
+      end
+    else
+      local rr = v.r + E.r[target] + 6
+      if d2 > rr * rr then
+        move(v, ex, ey, dt, rr)
+        v.state = "charging"
+      else
+        v.atk = (v.atk or 0) - dt
+        if v.atk <= 0 then
+          v.atk = gd.attackInterval
+          ctx.enemies.damage(target, gd.damage * Stats.value("golemDamage"))
+        end
+        v.state = "fighting"
+      end
+    end
+    return
+  end
+
+  v.state = "guarding"
+  local gx = v.guardX or ctx.village.x
+  local gy = v.guardY or ctx.village.y
+  if not move(v, gx, gy, dt, 16) then v.state = "returning" end
+end
+
 local function updateVillager(v, dt, ctx)
   if v.flash > 0 then v.flash = v.flash - dt end
   if v.hp <= 0 then
     Villagers.kill(v)
+    return
+  end
+
+  if v.construct then
+    updateGolem(v, dt, ctx)
     return
   end
 
@@ -719,7 +929,7 @@ local function updateVillager(v, dt, ctx)
     return
   end
 
-  if job == "wood" or job == "food" or job == "stone" then
+  if job == "wood" or job == "food" or job == "stone" or job == "clay" then
     updateGather(v, dt, ctx, job)
     return
   end
@@ -766,7 +976,7 @@ function Villagers.assignCrew(b)
   local list = Villagers.list
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.confined and v.age ~= "child" and v.job == "idle" then
+    if not v.dead and not v.undead and not v.soldier and not v.construct and not v.confined and v.age ~= "child" and v.job == "idle" then
       pick = v
       break
     end
@@ -774,7 +984,7 @@ function Villagers.assignCrew(b)
   if not pick then
     for i = 1, #list do
       local v = list[i]
-      if not v.dead and not v.warrior and v.age ~= "child" and v.job ~= "crew" and v.job ~= "research"
+      if not v.dead and not v.undead and not v.warrior and not v.soldier and not v.construct and v.age ~= "child" and v.job ~= "crew" and v.job ~= "research"
         and v.job ~= "sacrifice" and v.job ~= "conceive"
         and v.job ~= "pray" and v.job ~= "witch" and v.job ~= "prophet" and v.job ~= "necro"
         and v.job ~= "sword" and v.job ~= "archer" then
@@ -802,7 +1012,7 @@ function Villagers.assignResearcher(b)
   local list = Villagers.list
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.confined and v.age ~= "child" and v.job == "idle" then pick = v break end
+    if not v.dead and not v.undead and not v.soldier and not v.construct and not v.confined and v.age ~= "child" and v.job == "idle" then pick = v break end
   end
   if not pick then return false end
   unassignBuilding(pick)
@@ -816,7 +1026,7 @@ end
 
 -- Assign a specific villager (used by right-click targeting).
 function Villagers.assignNode(v, node)
-  if not v or v.dead or v.confined or v.age == "child" or v.warrior
+  if not v or v.dead or v.confined or v.age == "child" or v.warrior or v.soldier or v.construct
     or v.job == "sacrifice" or v.job == "conceive" then return false end
   if not node then return false end
   unassignBuilding(v)
@@ -829,7 +1039,7 @@ function Villagers.assignNode(v, node)
 end
 
 function Villagers.assignBuild(v, b)
-  if not v or v.dead or v.confined or v.age == "child" or v.warrior
+  if not v or v.dead or v.confined or v.age == "child" or v.warrior or v.soldier or v.construct
     or v.job == "sacrifice" or v.job == "conceive" then return false end
   if not b or b > Buildings.n then return false end
   unassignBuilding(v)
@@ -840,7 +1050,7 @@ function Villagers.assignBuild(v, b)
 end
 
 function Villagers.assignCrewTo(b, v)
-  if not v or v.dead or v.confined or v.age == "child" or v.warrior then return false end
+  if not v or v.dead or v.confined or v.age == "child" or v.warrior or v.soldier or v.construct then return false end
   if v.job == "crew" and v.building == b then return true end
   if (Buildings.crewCount[b] or 0) >= (Buildings.maxCrew[b] or 0) then return false end
   unassignBuilding(v)
@@ -852,7 +1062,7 @@ function Villagers.assignCrewTo(b, v)
 end
 
 function Villagers.assignResearcherTo(b, v)
-  if not v or v.dead or v.confined or v.age == "child" or v.warrior then return false end
+  if not v or v.dead or v.confined or v.age == "child" or v.warrior or v.soldier or v.construct then return false end
   if v.job == "research" and v.building == b then return true end
   local d = buildingData[Buildings.kind[b]]
   local slots = d and d.researchSlots or 0
@@ -867,7 +1077,7 @@ end
 
 function Villagers.assignSpecialTo(b, v, job)
   local spec = SPECIAL_JOBS[job]
-  if not spec or not v or v.dead or v.confined or v.age == "child" or v.undead then return false end
+  if not spec or not v or v.dead or v.confined or v.age == "child" or v.undead or v.soldier or v.construct then return false end
   if not b or b > Buildings.n or not Buildings.built[b] then return false end
   if Buildings.role[b] ~= spec.role then return false end
   local d = buildingData[Buildings.kind[b]]
@@ -884,7 +1094,7 @@ function Villagers.assignSpecial(b, job)
   local list = Villagers.list
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.undead and not v.confined and v.age ~= "child" and v.job == "idle" then
+    if not v.dead and not v.undead and not v.soldier and not v.construct and not v.confined and v.age ~= "child" and v.job == "idle" then
       if Villagers.assignSpecialTo(b, v, job) then return true end
     end
   end
@@ -932,7 +1142,7 @@ end
 
 function Villagers.startSacrifice(v, b)
   if not v or v.dead or v.confined or v.age == "child" or v.job == "sacrifice" or v.job == "crew"
-    or v.job == "research" or v.job == "conceive"
+    or v.soldier or v.construct or v.job == "research" or v.job == "conceive"
     or v.job == "pray" or v.job == "witch" or v.job == "prophet" or v.job == "necro"
     or v.job == "sword" or v.job == "archer" then
     return false
@@ -952,7 +1162,7 @@ function Villagers.pickSacrifice(b)
   local pick, pd = nil, math.huge
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.undead and not v.confined and v.age ~= "child" and v.job ~= "sacrifice" and v.job ~= "crew"
+    if not v.dead and not v.undead and not v.soldier and not v.construct and not v.confined and v.age ~= "child" and v.job ~= "sacrifice" and v.job ~= "crew"
       and v.job ~= "research" and v.job ~= "conceive"
       and v.job ~= "pray" and v.job ~= "witch" and v.job ~= "prophet" and v.job ~= "necro"
         and v.job ~= "sword" and v.job ~= "archer" then
@@ -972,7 +1182,7 @@ end
 -- "ascend" (default) or "heal".
 function Villagers.startHeartSacrifice(v, purpose)
   if not v or v.dead or v.confined or v.age == "child" or v.job == "crew" or v.job == "research"
-    or v.job == "conceive" or v.job == "sacrifice"
+    or v.soldier or v.construct or v.job == "conceive" or v.job == "sacrifice"
     or v.job == "pray" or v.job == "witch" or v.job == "prophet" or v.job == "necro"
     or v.job == "sword" or v.job == "archer" then
     return false
@@ -990,9 +1200,13 @@ function Villagers.pickHeartSacrifice()
   local list = Villagers.list
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.undead and not v.confined and v.age ~= "child" and v.job == "idle" then return v end
+    if not v.dead and not v.undead and not v.soldier and not v.construct and not v.confined and v.age ~= "child" and v.job == "idle" then return v end
   end
   return nil
+end
+
+function Villagers.pickIdleAdult()
+  return Villagers.pickHeartSacrifice()
 end
 
 function Villagers.idleAdults()
@@ -1000,7 +1214,7 @@ function Villagers.idleAdults()
   local list = Villagers.list
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.undead and not v.confined and v.age ~= "child" and v.job == "idle" then c = c + 1 end
+    if not v.dead and not v.undead and not v.soldier and not v.construct and not v.confined and v.age ~= "child" and v.job == "idle" then c = c + 1 end
   end
   return c
 end
@@ -1033,7 +1247,7 @@ function Villagers.mobilize()
   local list = Villagers.list
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.warrior and not v.confined and v.age ~= "child"
+    if not v.dead and not v.warrior and not v.soldier and not v.construct and not v.confined and v.age ~= "child"
       and v.job ~= "sacrifice" and v.job ~= "conceive"
       and v.job ~= "sword" and v.job ~= "archer" then
       v.mob = { job = v.job, state = v.state, building = v.building, altar = v.altar, buildTarget = v.buildTarget }
@@ -1048,7 +1262,7 @@ function Villagers.mobilize()
   end
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.warrior and v.mob and v.job ~= "crew" and v.job ~= "sacrifice" and v.job ~= "conceive"
+    if not v.dead and not v.warrior and not v.soldier and not v.construct and v.mob and v.job ~= "crew" and v.job ~= "sacrifice" and v.job ~= "conceive"
       and v.job ~= "sword" and v.job ~= "archer" then
       unassignBuilding(v)
       v.job, v.state = "shelter", "walking"
@@ -1078,7 +1292,7 @@ function Villagers.demobilize()
 end
 
 function Villagers.setJob(v, job)
-  if not v or v.age == "child" or v.confined or v.warrior then return end
+  if not v or v.age == "child" or v.confined or v.warrior or v.soldier or v.construct then return end
   unassignBuilding(v)
   v.job = job
   v.state = "idle"
@@ -1094,7 +1308,12 @@ function Villagers.onBuildingRemoved(destroyed, movedFrom, movedTo)
     if movedFrom and v.building == movedFrom then
       v.building = movedTo
     elseif v.building == destroyed then
-      v.job, v.state = "idle", "idle"
+      if v.soldier or v.construct then
+        v.guardX, v.guardY = v.x, v.y
+        v.state = "guarding"
+      else
+        v.job, v.state = "idle", "idle"
+      end
       v.building = nil
     end
     if movedFrom and v.buildTarget == movedFrom then
@@ -1143,7 +1362,7 @@ function Villagers.aliveAdults(sex)
   local list = Villagers.list
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.undead and v.age ~= "child" and (not sex or v.sex == sex) then n = n + 1 end
+    if not v.dead and not v.undead and not v.soldier and not v.construct and v.age ~= "child" and (not sex or v.sex == sex) then n = n + 1 end
   end
   return n
 end
@@ -1154,7 +1373,7 @@ function Villagers.population()
   local list = Villagers.list
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.undead then n = n + 1 end
+    if not v.dead and not v.undead and not v.soldier and not v.construct then n = n + 1 end
   end
   return n
 end
@@ -1225,14 +1444,14 @@ function Villagers.freeAdult(sex)
   local list = Villagers.list
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.undead and v.age ~= "child" and v.sex == sex and not v.coupleId then return v end
+    if not v.dead and not v.undead and not v.soldier and not v.construct and v.age ~= "child" and v.sex == sex and not v.coupleId then return v end
   end
   return nil
 end
 
 function Villagers.canBindPair(a, b)
   if not a or not b or a == b then return false end
-  if a.dead or b.dead or a.undead or b.undead then return false end
+  if a.dead or b.dead or a.undead or b.undead or a.soldier or b.soldier or a.construct or b.construct then return false end
   if a.age == "child" or b.age == "child" then return false end
   if a.coupleId or b.coupleId then return false end
   return true
@@ -1268,7 +1487,7 @@ function Villagers.bindCouple(house)
   local list = Villagers.list
   for i = 1, #list do
     local v = list[i]
-    if not v.dead and not v.undead and v.age ~= "child" and not v.coupleId then
+    if not v.dead and not v.undead and not v.soldier and not v.construct and v.age ~= "child" and not v.coupleId then
       pool[#pool + 1] = v
     end
   end
@@ -1501,7 +1720,7 @@ advanceMonths = function(n, ctx)
 end
 
 -- Rebuild villagers + couples from a save snapshot. Callbacks are preserved.
-function Villagers.load(vlist, clist, requestId, deaths, conceived, seenEpoch, mobilized, vesselId)
+function Villagers.load(vlist, clist, requestId, deaths, conceived, seenEpoch, mobilized, vesselId, soldierDeaths, golemDeaths)
   Villagers.list = {}
   Villagers.couples = {}
   Villagers.request = nil
@@ -1509,6 +1728,8 @@ function Villagers.load(vlist, clist, requestId, deaths, conceived, seenEpoch, m
   local maxId = 0
   for idx = 1, #vlist do
     local r = vlist[idx]
+    local legacySoldier = (r.job == "sword" or r.job == "archer")
+    local soldier = r.soldier or legacySoldier
     local v = {
       id = r.id, x = r.x, y = r.y, sex = r.sex, family = r.family,
       hp = r.hp, maxHp = r.maxHp, r = r.r,
@@ -1517,8 +1738,14 @@ function Villagers.load(vlist, clist, requestId, deaths, conceived, seenEpoch, m
       timer = r.timer or 0, wx = r.wx or r.x, wy = r.wy or r.y,
       ritual = r.ritual,
       flash = 0, atk = 0, dead = false, undead = r.undead or false,
-      warrior = r.warrior or false, guardX = r.guardX or r.x, guardY = r.guardY or r.y,
-      speed = r.warrior and vData.warrior.speed or nil,
+      warrior = r.warrior or false, soldier = soldier,
+      construct = r.construct or false, golemKind = r.golemKind,
+      brainwashed = r.brainwashed or (soldier and not r.undead) or false,
+      unitKind = r.unitKind or (soldier and r.job) or nil,
+      guardX = r.guardX or r.x, guardY = r.guardY or r.y,
+      speed = r.speed or (r.warrior and vData.warrior.speed
+        or (r.construct and r.golemKind and vData[r.golemKind] and vData[r.golemKind].speed)
+        or (soldier and vData[r.job] and vData[r.job].speed) or nil),
       confined = r.confined or false, mob = r.mob,
       age = r.age or "adult", growLeft = r.growLeft or 0,
       coupleId = nil,
@@ -1553,6 +1780,8 @@ function Villagers.load(vlist, clist, requestId, deaths, conceived, seenEpoch, m
     end
   end
   Villagers.deaths = deaths or 0
+  Villagers.soldierDeaths = soldierDeaths or 0
+  Villagers.golemDeaths = golemDeaths or 0
   Villagers.conceived = conceived or false
   Villagers.failReason = nil
   Villagers.seenEpoch = seenEpoch or 0

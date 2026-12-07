@@ -7,6 +7,8 @@ local Enemies = require("src.sim.enemies")
 local Checklist = require("src.sim.checklist")
 local Ages = require("src.sim.ages")
 local Research = require("src.sim.research")
+local Military = require("src.sim.military")
+local Constructs = require("src.sim.constructs")
 local Occult = require("src.sim.occult")
 local Particles = require("src.fx.particles")
 local Audio = require("src.audio.audio")
@@ -45,6 +47,7 @@ local JOB_LABEL = {
   wood = "Wood",
   food = "Food",
   stone = "Stone",
+  clay = "Clay",
   build = "Build",
 }
 
@@ -60,7 +63,7 @@ end
 local function costLabel(cost)
   if not cost then return "" end
   local parts = {}
-  for _, res in ipairs({ "wood", "food", "stone", "bone", "faith", "corpse" }) do
+  for _, res in ipairs({ "wood", "food", "stone", "clay", "bone", "faith", "corpse" }) do
     if cost[res] then parts[#parts + 1] = cost[res] .. res:sub(1, 1) end
   end
   return table.concat(parts, " ")
@@ -96,11 +99,12 @@ local function addPaletteButton(x, y, kind, hotkey, S)
   }
 end
 
--- Unlocked buildable kinds within a category (age-gated ones are hidden).
+-- Buildable kinds visible in a category (age-gated ones are hidden; research
+-- gates stay visible and carry a lock label).
 local function unlockedIn(cat)
   local out = {}
   for _, kind in ipairs(Buildings.buildIn(cat)) do
-    if Ages.unlocked(kind) then out[#out + 1] = kind end
+    if Ages.ageVisible(kind) then out[#out + 1] = kind end
   end
   return out
 end
@@ -128,6 +132,8 @@ local function rosterLabel(v)
   local role
   if v.warrior then role = "Undead Warrior"
   elseif v.undead then role = "Undead"
+  elseif v.soldier then role = "Brainwashed " .. (v.unitKind == "archer" and "Archer" or "Swordsman")
+  elseif v.construct then role = v.golemKind == "fired_golem" and "Fired Golem" or "Clay Golem"
   elseif v.age == "child" then role = "Child"
   elseif v.sex == "m" then role = "Man"
   else role = "Woman" end
@@ -250,6 +256,15 @@ local function buildActions(S)
     local v = sel.villager
     if v.warrior then
       actionTitle = ("Undead Warrior — %s · hp %d/%d"):format(v.state or "guarding", math.ceil(v.hp), v.maxHp)
+    elseif v.soldier then
+      actionTitle = ("Brainwashed %s — %s · hp %d/%d")
+        :format(v.unitKind == "archer" and "Archer" or "Swordsman", v.state or "drilling",
+          math.ceil(v.hp), v.maxHp)
+      act("Release into the flock", { releaseSoldier = v }, Villagers.population() >= Buildings.popCap())
+    elseif v.construct then
+      actionTitle = ("%s — %s · hp %d/%d")
+        :format(v.golemKind == "fired_golem" and "Fired Golem" or "Clay Golem", v.state or "guarding",
+          math.ceil(v.hp), v.maxHp)
     else
       local c = Villagers.coupleOf(v)
       if v.age == "child" then
@@ -268,7 +283,7 @@ local function buildActions(S)
             end
           end
         end
-        for _, job in ipairs({ "idle", "wood", "food", "stone", "build" }) do
+        for _, job in ipairs({ "idle", "wood", "food", "stone", "clay", "build" }) do
           act(JOB_LABEL[job], { villagerJob = job, villager = v }, v.confined, v.job == job)
         end
         if not c and not v.undead and not v.confined then
@@ -343,19 +358,63 @@ local function buildActions(S)
         act("Upgrade: " .. (utd and utd.name or d.upgradeTo.kind), { upgradeBuilding = bi }, not S.canAfford(d.upgradeTo.cost))
       end
     elseif Buildings.role[bi] == "barracks" then
-      local swords = Villagers.countAt("sword", bi)
-      local slots = d.companySlots or 0
-      actionTitle = ("Barracks — swordsmen %d/%d"):format(swords, slots)
-      act("Assign swordsman", { specialAssign = bi, specialJob = "sword" },
-        swords >= slots or Villagers.idleAdults() == 0)
-      act("Unassign swordsman", { specialUnassign = bi, specialJob = "sword" }, swords == 0)
+      local soldiers = Villagers.countArmy("sword")
+      local total, cap = S.armyTotal(), S.armyCap()
+      local training = Buildings.trainKind[bi]
+      actionTitle = ("Barracks — swordsmen %d · army %d/%d"):format(soldiers, total, cap)
+      if training then
+        local pct = math.floor(100 * (Buildings.trainProgress[bi] or 0) / (d.trainTime or 8))
+        act(("Training swordsman (%d%%)"):format(math.min(99, pct)), nil, true)
+        act("Cancel training (50% refund)", { cancelTraining = bi })
+      else
+        act("Train swordsman (" .. costLabel(d.trainCost) .. ")", { trainSoldier = bi, trainKind = "sword" },
+          not Military.canTrain(S, bi, "sword"))
+        act("Volunteer idle adult", { volunteerSoldier = bi, volunteerKind = "sword" },
+          Villagers.idleAdults() == 0 or total >= cap)
+      end
+      local soldier = Villagers.soldierAt(bi, "sword")
+      if soldier then
+        act("Release soldier", { releaseSoldier = soldier }, Villagers.population() >= Buildings.popCap())
+      end
     elseif Buildings.role[bi] == "archery" then
-      local archers = Villagers.countAt("archer", bi)
-      local slots = d.companySlots or 0
-      actionTitle = ("Archery Range — archers %d/%d"):format(archers, slots)
-      act("Assign archer", { specialAssign = bi, specialJob = "archer" },
-        archers >= slots or Villagers.idleAdults() == 0)
-      act("Unassign archer", { specialUnassign = bi, specialJob = "archer" }, archers == 0)
+      local soldiers = Villagers.countArmy("archer")
+      local total, cap = S.armyTotal(), S.armyCap()
+      local training = Buildings.trainKind[bi]
+      actionTitle = ("Archery Range — archers %d · army %d/%d"):format(soldiers, total, cap)
+      if training then
+        local pct = math.floor(100 * (Buildings.trainProgress[bi] or 0) / (d.trainTime or 10))
+        act(("Training archer (%d%%)"):format(math.min(99, pct)), nil, true)
+        act("Cancel training (50% refund)", { cancelTraining = bi })
+      else
+        act("Train archer (" .. costLabel(d.trainCost) .. ")", { trainSoldier = bi, trainKind = "archer" },
+          not Military.canTrain(S, bi, "archer"))
+        act("Volunteer idle adult", { volunteerSoldier = bi, volunteerKind = "archer" },
+          Villagers.idleAdults() == 0 or total >= cap)
+      end
+      local soldier = Villagers.soldierAt(bi, "archer")
+      if soldier then
+        act("Release soldier", { releaseSoldier = soldier }, Villagers.population() >= Buildings.popCap())
+      end
+    elseif Buildings.role[bi] == "kiln" then
+      local golems = Villagers.countGolems(bi)
+      local slots = d.golemSlots or 0
+      local training = Buildings.golemKind[bi]
+      actionTitle = ("Kiln — golems %d/%d"):format(golems, slots)
+      if training then
+        local total = (training == "fired_golem") and (d.firedGolemTime or 16) or (d.golemTime or 12)
+        local pct = math.floor(100 * (Buildings.golemProgress[bi] or 0) / total)
+        act(("Firing %s (%d%%)"):format(training == "fired_golem" and "fired golem" or "clay golem", math.min(99, pct)), nil, true)
+        act("Cancel firing (50% refund)", { cancelGolem = bi })
+      else
+        act("Train Clay Golem (" .. costLabel(d.golemCost) .. ")", { trainGolem = bi, golemKind = "golem" },
+          not Constructs.canTrain(S, bi, "golem"))
+        act("Train Fired Golem (" .. costLabel(d.firedGolemCost) .. ")", { trainGolem = bi, golemKind = "fired_golem" },
+          not Constructs.canTrain(S, bi, "fired_golem"))
+      end
+    elseif Buildings.role[bi] == "claypit" then
+      actionTitle = "Clay Pit — renewable clay"
+    elseif Buildings.role[bi] == "idol" then
+      actionTitle = ("Clay Idol — Faith %.2f/s"):format(Occult.idolFaithRateAt(bi))
     elseif Buildings.role[bi] == "chapel" then
       local cantors = Villagers.countAt("pray", bi)
       local slots = d.prayerSlots or 0
@@ -495,6 +554,19 @@ function UI.handleClick(mx, my, S)
           Villagers.spawnUndead(Buildings.x[b.raiseUndead], Buildings.y[b.raiseUndead])
           Audio.play("ritual")
         end
+      elseif b.trainSoldier then
+        S.startTraining(b.trainSoldier, b.trainKind)
+      elseif b.cancelTraining then
+        S.cancelTraining(b.cancelTraining)
+      elseif b.trainGolem then
+        S.startGolemTraining(b.trainGolem, b.golemKind)
+      elseif b.cancelGolem then
+        S.cancelGolemTraining(b.cancelGolem)
+      elseif b.volunteerSoldier then
+        local v = Villagers.pickIdleAdult()
+        if v then S.volunteerSoldier(v, b.volunteerKind, b.volunteerSoldier) end
+      elseif b.releaseSoldier then
+        S.releaseSoldier(b.releaseSoldier)
       elseif b.specialAssign then
         Villagers.assignSpecial(b.specialAssign, b.specialJob)
       elseif b.specialUnassign then
@@ -723,9 +795,10 @@ local function drawTopBar(S)
   love.graphics.print(("Heart  %d / %d"):format(v.hp, v.maxHp), 22, 33)
 
   -- Resources (right)
-  local res = ("Wood %d   Food %d   Stone %d   Bones %d   Faith %d   Corpses %d   Servants %d/%d   Idle %d")
-    :format(S.stock.wood, S.stock.food, S.stock.stone, S.stock.bone or 0, math.floor(S.stock.faith or 0),
-      math.floor(S.stock.corpse or 0), Villagers.population(), Buildings.popCap(), Villagers.idleAdults())
+  local res = ("Wood %d   Food %d   Stone %d   Clay %d   Bones %d   Faith %d   Corpses %d   Servants %d/%d   Army %d/%d   Idle %d")
+    :format(S.stock.wood, S.stock.food, S.stock.stone, S.stock.clay or 0, S.stock.bone or 0, math.floor(S.stock.faith or 0),
+      math.floor(S.stock.corpse or 0), Villagers.population(), Buildings.popCap(),
+      Villagers.countArmy(), S.armyCap(), Villagers.idleAdults())
   love.graphics.print(res, w - 16 - debugFont:getWidth(res), 10)
 
   drawHordeTimer(S)
@@ -807,7 +880,9 @@ local function drawRosterPanel(S)
   love.graphics.rectangle("line", ROSTER_X, ROSTER_Y, ROSTER_W, h, 4)
   love.graphics.setFont(debugFont)
   love.graphics.setColor(0.85, 0.7, 0.95)
-  love.graphics.print(("FLOCK — %d living · %d idle"):format(total, Villagers.idleAdults()), ROSTER_X + 10, ROSTER_Y + 8)
+  love.graphics.print(("FLOCK — %d servants · %d army · %d golems · %d idle")
+    :format(Villagers.population(), Villagers.countArmy(), Villagers.countGolems(), Villagers.idleAdults()),
+    ROSTER_X + 10, ROSTER_Y + 8)
   if #rows == 0 then
     love.graphics.setColor(0.62, 0.55, 0.7)
     love.graphics.print("No servants remain.", ROSTER_X + 10, ROSTER_Y + 34)
@@ -831,6 +906,11 @@ local HELP_LINES = {
   "WASD or arrows pan · mouse wheel zooms · F3 debug.",
   "Late game: the Coven brews potions, the Black Chapel raises Faith, the Spire delays hordes.",
   "The Catacomb lets a necromancer raise corpses into undead warriors.",
+  "The Blood age unlocks Light Brainwash research; it opens the Barracks and Archery Range.",
+  "Train brainwashed recruits with food and wood. They are army, not population.",
+  "Release a recruit into the flock when housing is free, or volunteer an idle servant.",
+  "Clay deposits feed Clay Pits and Kilns. Kilns fire clay golems; Rammed Earth hardens walls.",
+  "The Clay Idol gives passive Faith, and Kiln Firing unlocks ranged Fired Golems.",
   "",
   "FIRST STEPS",
   "1. Select a servant and right-click a resource node to gather.",
@@ -963,6 +1043,7 @@ local function drawDebug(S, y0)
     ("wave phase: %s"):format(S.waves.phase),
     ("enemies: %d"):format(S.enemies.n),
     ("servants: %d / %d"):format(Villagers.population(), Buildings.popCap()),
+    ("army: %d / %d"):format(Villagers.countArmy(), S.armyCap()),
     ("buildings: %d"):format(S.buildings.n),
     ("walls: %d"):format(S.walls.n),
     ("projectiles: %d"):format(S.projectiles.n),

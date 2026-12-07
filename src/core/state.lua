@@ -9,6 +9,8 @@ local Waves = require("src.sim.waves")
 local Walls = require("src.sim.walls")
 local Buildings = require("src.sim.buildings")
 local Villagers = require("src.sim.villagers")
+local Military = require("src.sim.military")
+local Constructs = require("src.sim.constructs")
 local Checklist = require("src.sim.checklist")
 local Ages = require("src.sim.ages")
 local Research = require("src.sim.research")
@@ -127,6 +129,7 @@ function State.reset()
     wood = resData.starting.wood,
     food = resData.starting.food,
     stone = resData.starting.stone,
+    clay = resData.starting.clay or 0,
     bone = resData.starting.bone or 0,
     faith = resData.starting.faith or 0,
     corpse = resData.starting.corpse or 0,
@@ -174,6 +177,9 @@ function State.reset()
   Villagers.onUndeadDeath = function(v)
     if v and v.warrior then State.addCorpse(1) end
   end
+  Villagers.onSoldierDeath = function()
+    State.addCorpse(1)
+  end
   Villagers.onNotice = function(text, sub)
     Checklist.notice(text, sub)
   end
@@ -197,6 +203,8 @@ function State.reset()
     local d = buildingData[Buildings.kind[i]]
     if d and d.role == "farm" and d.food then
       Nodes.add(d.food, Buildings.x[i], Buildings.y[i])
+    elseif d and d.node then
+      Nodes.add(d.node, Buildings.x[i], Buildings.y[i])
     end
   end)
   Flow.rebake(State.villageCells)
@@ -1061,6 +1069,42 @@ function State.warriorCap()
   return cap + Stats.bonus("warriorCap")
 end
 
+function State.armyCap()
+  return Military.armyCap()
+end
+
+function State.armyCount(kind)
+  return Villagers.countArmy(kind)
+end
+
+function State.armyTotal()
+  return Military.total()
+end
+
+function State.startTraining(b, kind)
+  return Military.start(State, b, kind)
+end
+
+function State.cancelTraining(b)
+  return Military.cancel(State, b)
+end
+
+function State.releaseSoldier(v)
+  return Military.release(State, v)
+end
+
+function State.volunteerSoldier(v, kind, b)
+  return Military.volunteer(State, v, kind, b)
+end
+
+function State.startGolemTraining(b, kind)
+  return Constructs.start(State, b, kind)
+end
+
+function State.cancelGolemTraining(b)
+  return Constructs.cancel(State, b)
+end
+
 function State.raiseWarrior(b)
   if not b or b > Buildings.n or not Buildings.built[b] or Buildings.role[b] ~= "necro" then return false end
   if Villagers.countAt("necro", b) <= 0 then return false end
@@ -1249,8 +1293,14 @@ local function companyUpdate()
     local catapult = place(6, -3, "catapult")
     for _ = 1, 3 do Villagers.spawn(v.x, v.y, "m", 0) end
     local swords, archers, crew = 0, 0, 0
-    for _ = 1, 3 do if Villagers.assignSpecial(barracks, "sword") then swords = swords + 1 end end
-    for _ = 1, 3 do if Villagers.assignSpecial(archery, "archer") then archers = archers + 1 end end
+    for _ = 1, 3 do
+      Villagers.spawnSoldier("sword", Buildings.x[barracks] - 10, Buildings.y[barracks], barracks)
+      swords = swords + 1
+    end
+    for _ = 1, 3 do
+      Villagers.spawnSoldier("archer", Buildings.x[archery] - 10, Buildings.y[archery], archery)
+      archers = archers + 1
+    end
     for _ = 1, 3 do if Villagers.assignCrew(catapult) then crew = crew + 1 end end
     local swordV, archerV
     for i = 1, #Villagers.list do
@@ -1444,6 +1494,8 @@ function State.update(dt)
   EnemyShots.update(dt, State)
   Enemies.compact()
   Villagers.update(dt, State)
+  Military.update(dt, State)
+  Constructs.update(dt, State)
   Ages.update(dt, State)
   Research.update(dt, State)
   Occult.update(dt, State)
@@ -1514,11 +1566,12 @@ function State.tryPlace(mx, my)
     if Buildings.canPlace(gx, gy, State.village) then
       local d = buildingData[Buildings.kind[i]]
       local oldx, oldy = Buildings.x[i], Buildings.y[i]
-      local oldNode = d and d.role == "farm" and Nodes.atWorld(oldx, oldy) or nil
+      local nodeSpec = d and (d.node or (d.role == "farm" and d.food)) or nil
+      local oldNode = nodeSpec and Nodes.atWorld(oldx, oldy) or nil
       if Buildings.move(i, gx, gy) then
-        if d and d.role == "farm" and d.food then
+        if nodeSpec then
           Nodes.removeAt(oldx, oldy)
-          local newNode = Nodes.add(d.food, Buildings.x[i], Buildings.y[i])
+          local newNode = Nodes.add(nodeSpec, Buildings.x[i], Buildings.y[i])
           if oldNode then
             newNode.amount = oldNode.amount
             newNode.max = oldNode.max
@@ -1569,7 +1622,7 @@ end
 
 -- Right-click targeting: assign the selected villager to whatever was clicked.
 function State.assignTo(v, wx, wy)
-  if not v or v.dead or v.confined or v.age == "child" then return false end
+  if not v or v.dead or v.confined or v.age == "child" or v.soldier or v.construct then return false end
   local gx, gy = Grid.worldToTile(wx, wy)
   local b = Buildings.at(gx, gy)
   if b == 0 then
@@ -1583,7 +1636,7 @@ function State.assignTo(v, wx, wy)
     if not Buildings.built[b] then return Villagers.assignBuild(v, b) end
     if d.role == "tower" then return Villagers.assignCrewTo(b, v) end
     if d.role == "research" then return Villagers.assignResearcherTo(b, v) end
-    if d.role == "farm" then
+    if d.role == "farm" or d.role == "claypit" then
       local node = Nodes.atWorld(Buildings.x[b], Buildings.y[b])
       if node then return Villagers.assignNode(v, node) end
     end

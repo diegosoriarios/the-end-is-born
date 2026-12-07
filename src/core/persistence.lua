@@ -18,7 +18,7 @@ local Flow = require("src.sim.flowfield")
 
 local Persistence = {}
 
-local VERSION = 2
+local VERSION = 4
 
 function Persistence.exists()
   return Save.exists()
@@ -36,8 +36,8 @@ function Persistence.snapshot(S)
     year = cal.year, month = cal.month, t = cal.t,
     epoch = cal.epoch, apocalypse = cal.apocalypse, hordeDue = cal.hordeDue,
   }
-  snap.stock = { wood = S.stock.wood, food = S.stock.food, stone = S.stock.stone, bone = S.stock.bone or 0,
-    faith = S.stock.faith or 0, corpse = S.stock.corpse or 0 }
+  snap.stock = { wood = S.stock.wood, food = S.stock.food, stone = S.stock.stone, clay = S.stock.clay or 0,
+    bone = S.stock.bone or 0, faith = S.stock.faith or 0, corpse = S.stock.corpse or 0 }
   snap.village = { hp = S.village.hp, maxHp = S.village.maxHp }
   snap.camera = { x = Camera.x, y = Camera.y, zoom = Camera.zoom }
 
@@ -49,6 +49,8 @@ function Persistence.snapshot(S)
       built = Buildings.built[i], crewCount = Buildings.crewCount[i], maxCrew = Buildings.maxCrew[i] or 0,
       graves = Buildings.graves[i] or 0, cd = Buildings.cd[i],
       project = Buildings.project[i], rprogress = Buildings.rprogress[i],
+      trainKind = Buildings.trainKind[i], trainProgress = Buildings.trainProgress[i],
+      golemKind = Buildings.golemKind[i], golemProgress = Buildings.golemProgress[i],
     }
   end
   snap.buildings = bl
@@ -80,6 +82,9 @@ function Persistence.snapshot(S)
       ritual = v.ritual, mob = v.mob,
       timer = v.timer, wx = v.wx, wy = v.wy, age = v.age, growLeft = v.growLeft,
       undead = v.undead, warrior = v.warrior, guardX = v.guardX, guardY = v.guardY,
+      soldier = v.soldier, brainwashed = v.brainwashed, unitKind = v.unitKind,
+      construct = v.construct, golemKind = v.golemKind,
+      speed = v.speed,
       confined = v.confined,
     }
   end
@@ -98,6 +103,8 @@ function Persistence.snapshot(S)
   snap.couples = cl
   snap.requestId = Villagers.request and Villagers.request.id or nil
   snap.deaths = Villagers.deaths
+  snap.soldierDeaths = Villagers.soldierDeaths
+  snap.golemDeaths = Villagers.golemDeaths
   snap.conceived = Villagers.conceived
   snap.seenEpoch = Villagers.seenEpoch
   snap.mobilized = Villagers.mobilized
@@ -175,6 +182,7 @@ function Persistence.restore(S, snap)
   S.stock.wood = snap.stock.wood
   S.stock.food = snap.stock.food
   S.stock.stone = snap.stock.stone
+  S.stock.clay = snap.stock.clay or 0
   S.stock.bone = snap.stock.bone or 0
   S.stock.faith = snap.stock.faith or 0
   S.stock.corpse = snap.stock.corpse or 0
@@ -193,7 +201,7 @@ function Persistence.restore(S, snap)
   Projectiles.load(snap.projectiles, snap.projectileHits)
   EnemyShots.load(snap.enemyShots, snap.shotHits)
   Villagers.load(snap.villagers, snap.couples, snap.requestId, snap.deaths, snap.conceived,
-    snap.seenEpoch, snap.mobilized, snap.vesselId)
+    snap.seenEpoch, snap.mobilized, snap.vesselId, snap.soldierDeaths, snap.golemDeaths)
   local w = S.waves
   w.phase = snap.waves.phase
   w.number = snap.waves.number
@@ -227,6 +235,9 @@ function Persistence.validate(snap)
   if snap.occult ~= nil and type(snap.occult) ~= "table" then return false end
   if snap.stock.faith ~= nil and type(snap.stock.faith) ~= "number" then return false end
   if snap.stock.corpse ~= nil and type(snap.stock.corpse) ~= "number" then return false end
+  if snap.soldierDeaths ~= nil and type(snap.soldierDeaths) ~= "number" then return false end
+  if snap.golemDeaths ~= nil and type(snap.golemDeaths) ~= "number" then return false end
+  if snap.stock.clay ~= nil and type(snap.stock.clay) ~= "number" then return false end
   if type(snap.calendar.year) ~= "number" or type(snap.calendar.month) ~= "number" then return false end
   if type(snap.stock.wood) ~= "number" or type(snap.stock.food) ~= "number"
     or type(snap.stock.stone) ~= "number" then return false end

@@ -67,14 +67,35 @@ return {
 
   barracks = { name = "Barracks", role = "barracks", render = "barracks", category = "military", order = 13,
     hp = 240, cost = { wood = 80, stone = 30 }, buildTime = 10, age = "blood",
-    companySlots = 3, color = { 0.52, 0.34, 0.26 } },
+    requiresResearch = "brainwash", armyCap = 4,
+    trainCost = { food = 25, wood = 15 }, trainTime = 8, color = { 0.52, 0.34, 0.26 } },
 
   archery = { name = "Archery Range", role = "archery", render = "archery", category = "military", order = 14,
     hp = 200, cost = { wood = 90, stone = 40 }, buildTime = 10, age = "blood",
-    companySlots = 3, color = { 0.42, 0.38, 0.24 } },
+    requiresResearch = "brainwash", armyCap = 4,
+    trainCost = { food = 20, wood = 25 }, trainTime = 10, color = { 0.42, 0.38, 0.24 } },
 
   catapult = { name = "Catapult", role = "tower", render = "catapult", category = "military", order = 15,
     range = 320, fireInterval = 4.0, damage = 45, projectileSpeed = 240, splash = 70, hp = 300,
     cost = { wood = 120, stone = 100 }, buildTime = 14, crew = 3, age = "bones",
     color = { 0.48, 0.38, 0.26 } },
+
+  -- Clay Pit: a renewable clay node, like a Farm for food.
+  clay_pit = { name = "Clay Pit", role = "claypit", render = "clay_pit", category = "economy", order = 16,
+    hp = 160, cost = { wood = 30, stone = 20 }, buildTime = 8, age = "blood",
+    node = { kind = "claypit", res = "clay", amount = 60, regen = 0.10, r = 9 },
+    color = { 0.48, 0.34, 0.22 } },
+
+  -- Kiln: fires clay golems. Each Kiln supports a local number of constructs.
+  kiln = { name = "Kiln", role = "kiln", render = "kiln", category = "military", order = 17,
+    hp = 220, cost = { wood = 60, stone = 40, clay = 30 }, buildTime = 12, age = "blood",
+    golemSlots = 2,
+    golemCost = { clay = 20, stone = 10 }, golemTime = 12,
+    firedGolemCost = { clay = 30, stone = 20 }, firedGolemTime = 16,
+    firedResearch = "kiln_firing", color = { 0.58, 0.36, 0.22 } },
+
+  -- Clay Idol: a passive Faith trickle, no workers required.
+  clay_idol = { name = "Clay Idol", role = "idol", render = "idol", category = "occult", order = 18,
+    hp = 120, cost = { clay = 40, stone = 20 }, buildTime = 10, age = "bones",
+    faithRate = 0.10, color = { 0.56, 0.42, 0.30 } },
 }
