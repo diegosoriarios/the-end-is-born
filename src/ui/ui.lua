@@ -370,10 +370,6 @@ local function buildActions(S)
       act("Assign researcher", { resAssign = bi },
         (Buildings.researchers[bi] or 0) >= (d.researchSlots or 0) or Villagers.idleAdults() == 0)
       act("Unassign researcher", { resUnassign = bi }, (Buildings.researchers[bi] or 0) == 0)
-      if d.upgradeTo then
-        local utd = buildingData[d.upgradeTo.kind]
-        act("Upgrade: " .. (utd and utd.name or d.upgradeTo.kind), { upgradeBuilding = bi }, not S.canAfford(d.upgradeTo.cost))
-      end
     elseif Buildings.role[bi] == "barracks" then
       local soldiers = Villagers.countArmy("sword")
       local total, cap = S.armyTotal(), S.armyCap()
@@ -507,6 +503,10 @@ local function buildActions(S)
       actionTitle = kindLabel(kind)
     end
     if built then
+      if d.upgradeTo then
+        local utd = buildingData[d.upgradeTo.kind]
+        act("Upgrade: " .. (utd and utd.name or d.upgradeTo.kind), { upgradeBuilding = bi }, not S.canAfford(d.upgradeTo.cost))
+      end
       act("Move", { moveBuilding = bi })
       if Buildings.hp[bi] < Buildings.maxHp[bi] then
         local repair = Buildings.repairCost(bi)

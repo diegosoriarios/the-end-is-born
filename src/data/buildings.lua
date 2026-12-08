@@ -71,12 +71,14 @@ return {
   barracks = { name = "Barracks", role = "barracks", render = "barracks", category = "military", order = 13,
     hp = 240, cost = { wood = 80, stone = 30 }, buildTime = 10, age = "blood",
     requiresResearch = "brainwash", armyCap = 4,
-    trainCost = { food = 25, wood = 15 }, trainTime = 8, color = { 0.52, 0.34, 0.26 } },
+    trainCost = { food = 25, wood = 15 }, trainTime = 8, color = { 0.52, 0.34, 0.26 },
+    upgradeTo = { kind = "war_camp", cost = { wood = 140, stone = 60, food = 40 } } },
 
   archery = { name = "Archery Range", role = "archery", render = "archery", category = "military", order = 14,
     hp = 200, cost = { wood = 90, stone = 40 }, buildTime = 10, age = "blood",
     requiresResearch = "brainwash", armyCap = 4,
-    trainCost = { food = 20, wood = 25 }, trainTime = 10, color = { 0.42, 0.38, 0.24 } },
+    trainCost = { food = 20, wood = 25 }, trainTime = 10, color = { 0.42, 0.38, 0.24 },
+    upgradeTo = { kind = "marksman_range", cost = { wood = 150, stone = 70, food = 40 } } },
 
   catapult = { name = "Catapult", role = "tower", render = "catapult", category = "military", order = 15,
     range = 320, fireInterval = 4.0, damage = 45, projectileSpeed = 240, splash = 70, hp = 300,
@@ -95,12 +97,30 @@ return {
     golemSlots = 2,
     golemCost = { clay = 20, stone = 10 }, golemTime = 12,
     firedGolemCost = { clay = 30, stone = 20 }, firedGolemTime = 16,
-    firedResearch = "kiln_firing", color = { 0.58, 0.36, 0.22 } },
+    firedResearch = "kiln_firing", color = { 0.58, 0.36, 0.22 },
+    upgradeTo = { kind = "grand_kiln", cost = { wood = 100, stone = 80, clay = 60 } } },
 
   -- Clay Idol: a passive Faith trickle, no workers required.
   clay_idol = { name = "Clay Idol", role = "idol", render = "idol", category = "occult", order = 18,
     hp = 120, cost = { clay = 40, stone = 20 }, buildTime = 10, age = "bones",
     faithRate = 0.10, color = { 0.56, 0.42, 0.30 } },
+
+  -- Upgraded military/industry buildings. These are reached through upgradeTo.
+  war_camp = { name = "War Camp", role = "barracks", render = "barracks", category = "military",
+    hp = 360, cost = { wood = 140, stone = 60, food = 40 }, buildTime = 14, age = "blood",
+    armyCap = 6, trainCost = { food = 18, wood = 10 }, trainTime = 6, buildable = false,
+    color = { 0.62, 0.30, 0.20 } },
+
+  marksman_range = { name = "Marksman Range", role = "archery", render = "archery", category = "military",
+    hp = 300, cost = { wood = 150, stone = 70, food = 40 }, buildTime = 14, age = "blood",
+    armyCap = 6, trainCost = { food = 16, wood = 18 }, trainTime = 7, buildable = false,
+    color = { 0.36, 0.46, 0.22 } },
+
+  grand_kiln = { name = "Grand Kiln", role = "kiln", render = "kiln", category = "military",
+    hp = 320, cost = { wood = 100, stone = 80, clay = 60 }, buildTime = 16, age = "blood",
+    golemSlots = 3, golemCost = { clay = 18, stone = 8 }, golemTime = 10,
+    firedGolemCost = { clay = 25, stone = 15 }, firedGolemTime = 14, firedResearch = "kiln_firing",
+    buildable = false, color = { 0.66, 0.30, 0.16 } },
 
   grove = { name = "Forester's Grove", role = "grove", render = "grove", category = "economy", order = 19,
     hp = 160, cost = { wood = 35, stone = 15 }, buildTime = 8, age = "blood",

@@ -10,6 +10,7 @@ local TOAST_LIFE = 4
 local Checklist = {
   sacrifices = 0,
   burns = 0,
+  rites = 0,
   toasts = {},
 }
 
@@ -64,6 +65,7 @@ end
 function Checklist.reset()
   Checklist.sacrifices = 0
   Checklist.burns = 0
+  Checklist.rites = 0
   Checklist.toasts = {}
   done = {}
   stateOf = {}
@@ -113,10 +115,11 @@ function Checklist.doneIds()
   return ids
 end
 
-function Checklist.load(doneIds, sacrifices, burns)
+function Checklist.load(doneIds, sacrifices, burns, rites)
   Checklist.reset()
   Checklist.sacrifices = sacrifices or 0
   Checklist.burns = burns or 0
+  Checklist.rites = rites or 0
   for i = 1, #(doneIds or {}) do
     done[doneIds[i]] = true
   end

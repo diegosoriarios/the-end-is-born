@@ -18,7 +18,7 @@ local Flow = require("src.sim.flowfield")
 
 local Persistence = {}
 
-local VERSION = 7
+local VERSION = 8
 
 function Persistence.exists()
   return Save.exists()
@@ -156,6 +156,7 @@ function Persistence.snapshot(S)
     ids = Checklist.doneIds(),
     sacrifices = Checklist.sacrifices,
     burns = Checklist.burns,
+    rites = Checklist.rites,
   }
   snap.age = Ages.current
   snap.research = Research.ids()
@@ -210,7 +211,7 @@ function Persistence.restore(S, snap)
   Buildings.load(snap.buildings)
   Walls.load(snap.walls)
   Nodes.list = snap.nodes
-  Checklist.load(snap.checklist.ids, snap.checklist.sacrifices, snap.checklist.burns)
+  Checklist.load(snap.checklist.ids, snap.checklist.sacrifices, snap.checklist.burns, snap.checklist.rites)
   Ages.load(snap.age)
   Research.load(snap.research)
   Occult.load(snap.occult)

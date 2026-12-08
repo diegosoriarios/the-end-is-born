@@ -11,4 +11,6 @@ return {
     cost = { food = 30, bone = 20 }, devotion = 10 },
   { id = "plenty", name = "Rite of Plenty", desc = "Burst farms, groves, and quarries",
     cost = { food = 50 }, devotion = 6 },
+  { id = "sabbath", name = "Rite of the Sabbath", desc = "Heal every living servant",
+    cost = { food = 30, faith = 15 }, devotion = 10 },
 }

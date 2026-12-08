@@ -39,12 +39,27 @@ function Research.ids()
   return out
 end
 
+local function unlocked(def)
+  if def.requires then
+    for i = 1, #def.requires do
+      if not Research.has(def.requires[i]) then return false end
+    end
+  end
+  if def.excludes then
+    for i = 1, #def.excludes do
+      if Research.has(def.excludes[i]) then return false end
+    end
+  end
+  return true
+end
+
 function Research.available(kind)
   local d = buildingData[kind]
   local tier = (d and d.researchTier) or 0
   local out = {}
   for id, def in pairs(researchData) do
-    if not Research.has(id) and (def.tier or 1) <= tier and (not def.age or Ages.reached(def.age)) then
+    if not Research.has(id) and unlocked(def)
+      and (def.tier or 1) <= tier and (not def.age or Ages.reached(def.age)) then
       out[#out + 1] = { id = id, def = def }
     end
   end
@@ -64,6 +79,7 @@ function Research.canStart(S, i, id)
   local kind = Buildings.kind[i]
   if (def.tier or 1) > ((buildingData[kind].researchTier) or 0) then return false end
   if def.age and not Ages.reached(def.age) then return false end
+  if not unlocked(def) then return false end
   if def.cost then
     for res, amt in pairs(def.cost) do
       if (S.stock[res] or 0) < amt then return false end

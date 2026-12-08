@@ -41,9 +41,9 @@ The core loop is playable and stable, but it is still a polished prototype rathe
 
 ### 4. Content depth and long-term play
 
-- **Content roster is growing:** 10 enemy kinds, 21 buildable buildings, 16 research projects, 5 ages, 7 resources, and 18 checklist entries. Most ages are still resource/sacrifice gates rather than new mechanics.
+- **Content roster is growing:** 10 enemy kinds, 21 buildable buildings, 20 research projects, 5 ages, 7 resources, and 19 checklist entries. Most ages are still resource/sacrifice gates rather than new mechanics.
 - **Enemy variety is broader:** sappers pressure structures, summoners spawn reinforcements, shieldbearers resist arrows, wraiths bypass walls, and shamans heal the horde.
-- **No building/research branching:** research is a flat list of passive projects; the only building upgrade is School → University.
+- **Branching is in place:** doctrine research pairs are mutually exclusive, Barracks/Archery/Kiln have upgrade paths, and the Altar has a Sabbath rite plus a first-rite custom.
 - **Villagers have names and traits, but still lack individual needs, morale, equipment, family tree, education, and meaningful childhood behavior.**
 - **Rituals are broader:** burn, sacrifice, five Altar rites, conception, and the final birth; the Antichrist still exists mainly as victory text.
 - **Standard/Endless modes, difficulty presets, and world seeds are in place.** Sandbox, challenge modifiers, and full deterministic runs are still missing.

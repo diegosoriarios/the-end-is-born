@@ -50,4 +50,21 @@ return {
 
   siege_engines = { name = "Siege Engines", desc = "+25% catapult damage", age = "bones", tier = 2,
     cost = { wood = 90, stone = 70 }, time = 36, effect = { catapultDamage = 0.25 } },
+
+  -- Doctrine branches. The two projects in a pair are mutually exclusive.
+  shock_tactics = { name = "Shock Tactics", desc = "Swordsmen +35% damage; archers -10%",
+    age = "blood", tier = 1, requires = { "sword_drills" }, excludes = { "volley_tactics" },
+    cost = { wood = 60, stone = 30 }, time = 30, effect = { swordDamage = 0.35, archerDamage = -0.10 } },
+
+  volley_tactics = { name = "Volley Tactics", desc = "Archers +35% damage; swordsmen -10%",
+    age = "blood", tier = 1, requires = { "fletching" }, excludes = { "shock_tactics" },
+    cost = { wood = 55, stone = 25 }, time = 30, effect = { archerDamage = 0.35, swordDamage = -0.10 } },
+
+  blood_pact = { name = "Blood Pact", desc = "Faith +40%, servants +20% damage",
+    age = "chosen", tier = 3, requires = { "bloody_rites" }, excludes = { "bone_covenant" },
+    cost = { wood = 120, bone = 40 }, time = 42, effect = { faithRate = 0.40, villagerDamage = 0.20 } },
+
+  bone_covenant = { name = "Bone Covenant", desc = "Undead +40% damage; +2 warrior cap",
+    age = "chosen", tier = 3, requires = { "grave_might" }, excludes = { "blood_pact" },
+    cost = { bone = 100, stone = 50 }, time = 42, effect = { undeadDamage = 0.40, warriorCap = 2 } },
 }

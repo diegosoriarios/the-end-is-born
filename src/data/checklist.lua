@@ -34,6 +34,14 @@ return {
     condition = function() return Buildings.hasBuilt("altar") end,
   },
   {
+    id = "first_rite", age = "blood",
+    name = "The first rite",
+    desc = "Perform an Altar rite",
+    requires = { "raise_altar" },
+    condition = function(S) return (S.checklist.rites or 0) >= 1 end,
+    progress = function(S) return math.min(S.checklist.rites or 0, 1), 1 end,
+  },
+  {
     id = "first_company", age = "blood",
     name = "The first company",
     desc = "Train 3 brainwashed swordsmen at a Barracks",

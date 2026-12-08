@@ -98,6 +98,17 @@ function Rites.apply(id, S, victim)
     else
       Checklist.notice("RITE OF THE VESSEL", "the vessel is already lost")
     end
+  elseif id == "sabbath" then
+    local healed = 0
+    for i = 1, #Villagers.list do
+      local v = Villagers.list[i]
+      if v and not v.dead and not v.undead and not v.construct then
+        v.hp = v.maxHp
+        healed = healed + 1
+      end
+    end
+    Particles.ritual(S.village.x, S.village.y)
+    Checklist.notice("RITE OF THE SABBATH", healed .. " servants restored")
   elseif id == "plenty" then
     local burst = 0
     for i = 1, Buildings.n do
@@ -116,6 +127,7 @@ function Rites.apply(id, S, victim)
   end
   local devotion = (def.devotion or 4) + Villagers.traitSacrifice(victim)
   Villagers.addDevotion(devotion)
+  Checklist.rites = (Checklist.rites or 0) + 1
   Audio.play("ritual")
   Particles.ritual(bx, by)
   return true
