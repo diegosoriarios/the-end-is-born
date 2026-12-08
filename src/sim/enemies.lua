@@ -29,7 +29,9 @@ local Enemies = {
   blk = {},
   summonTimer = {},
   summoned = {},
+  healTimer = {},
   kills = 0,
+  damageMul = 1,
 }
 
 local KINDS = {}
@@ -43,6 +45,7 @@ for i, name in ipairs(KINDS) do kindIndex[name] = i end
 local attackInterval, wallMul, rangeOf, projSpeed = {}, {}, {}, {}
 local summonEvery, summonKind, summonCount, summonLimit = {}, {}, {}, {}
 local armorOf, structureSeek, structureRange = {}, {}, {}
+local flyingOf, healEvery, healRadiusOf, healAmountOf = {}, {}, {}, {}
 for i, name in ipairs(KINDS) do
   local d = enemyData[name]
   attackInterval[i] = d.attackInterval
@@ -56,6 +59,10 @@ for i, name in ipairs(KINDS) do
   armorOf[i] = d.armor or 0
   structureSeek[i] = d.structureSeek or false
   structureRange[i] = d.structureRange or 0
+  flyingOf[i] = d.flying or false
+  healEvery[i] = d.healInterval or 0
+  healRadiusOf[i] = d.healRadius or 0
+  healAmountOf[i] = d.healAmount or 0
 end
 
 local flowX, flowY = Flow.flowX, Flow.flowY
@@ -73,13 +80,14 @@ local function spawn(x, y, kind, hpMul)
   Enemies.maxHp[i] = Enemies.hp[i]
   Enemies.speed[i] = d.speed
   Enemies.r[i] = d.r
-  Enemies.dmg[i] = d.damage
+  Enemies.dmg[i] = d.damage * (Enemies.damageMul or 1)
   Enemies.attackTimer[i] = d.attackInterval
   Enemies.hitFlash[i] = 0
   Enemies.kind[i] = kindIndex[kind]
   Enemies.blk[i] = 0
   Enemies.summonTimer[i] = d.summonInterval or 0
   Enemies.summoned[i] = 0
+  Enemies.healTimer[i] = d.healInterval or 0
   return i
 end
 
@@ -141,6 +149,7 @@ local function compact()
       E.blk[i] = E.blk[last]
       E.summonTimer[i] = E.summonTimer[last]
       E.summoned[i] = E.summoned[last]
+      E.healTimer[i] = E.healTimer[last]
       E.n = E.n - 1
       E.kills = E.kills + 1
     else
@@ -261,6 +270,24 @@ local function update(dt, ctx)
         E.summonTimer[i] = summonEvery[kindI]
       end
     end
+    if healEvery[kindI] > 0 then
+      E.healTimer[i] = (E.healTimer[i] or healEvery[kindI]) - dt
+      if E.healTimer[i] <= 0 then
+        local best, bestD = 0, (healRadiusOf[kindI] or 0) ^ 2
+        for j = 1, E.n do
+          if j ~= i and E.hp[j] > 0 and E.hp[j] < E.maxHp[j] then
+            local dx, dy = E.x[j] - xi, E.y[j] - yi
+            local d2 = dx * dx + dy * dy
+            if d2 < bestD then bestD, best = d2, j end
+          end
+        end
+        if best > 0 then
+          E.hp[best] = math.min(E.maxHp[best], E.hp[best] + (healAmountOf[kindI] or 0))
+          Particles.ritual(E.x[best], E.y[best])
+        end
+        E.healTimer[i] = healEvery[kindI]
+      end
+    end
     local dxv = v.x - xi
     local dyv = v.y - yi
     local d2v = dxv * dxv + dyv * dyv
@@ -356,7 +383,11 @@ local function update(dt, ctx)
       end
       local tx, ty = 0, 0
       local targetX, targetY
-      if structureSeek[kindI] then
+      if flyingOf[kindI] then
+        local dx, dy = v.x - xi, v.y - yi
+        local len = sqrt(dx * dx + dy * dy)
+        if len > 0.001 then tx, ty = dx / len, dy / len end
+      elseif structureSeek[kindI] then
         targetX, targetY = nearestStructure(xi, yi, structureRange[kindI])
         if targetX then
           local dx = targetX - xi
@@ -394,7 +425,7 @@ local function update(dt, ctx)
       local ngx = floor(nx * INV_TILE)
       local ngy = floor(yi * INV_TILE)
       local oc = ngx < 0 or ngy < 0 or ngx >= W or ngy >= H
-      if not oc then
+      if not oc and not flyingOf[kindI] then
         local occv = occ[ngy * W + ngx + 1]
         oc = occv == OCC_WALL or occv == OCC_BUILD or occv == OCC_GATE
       end
@@ -407,7 +438,7 @@ local function update(dt, ctx)
       ngx = floor(E.x[i] * INV_TILE)
       ngy = floor(ny * INV_TILE)
       oc = ngx < 0 or ngy < 0 or ngx >= W or ngy >= H
-      if not oc then
+      if not oc and not flyingOf[kindI] then
         local occv = occ[ngy * W + ngx + 1]
         oc = occv == OCC_WALL or occv == OCC_BUILD or occv == OCC_GATE
       end
@@ -464,14 +495,23 @@ function Enemies.load(list, kills)
       E.maxHp[j] = r.maxHp or r.hp
       E.speed[j] = d.speed
       E.r[j] = d.r
-      E.dmg[j] = d.damage
+      E.dmg[j] = d.damage * (Enemies.damageMul or 1)
       E.attackTimer[j] = r.attackTimer or d.attackInterval
       E.hitFlash[j] = 0
       E.kind[j] = kindI
       E.blk[j] = r.blk or 0
       E.summonTimer[j] = r.summonTimer or d.summonInterval or 0
       E.summoned[j] = r.summoned or 0
+      E.healTimer[j] = r.healTimer or d.healInterval or 0
     end
+  end
+end
+
+function Enemies.setDamageMultiplier(mul)
+  Enemies.damageMul = mul or 1
+  for i = 1, Enemies.n do
+    local d = enemyData[KINDS[Enemies.kind[i]]]
+    if d then Enemies.dmg[i] = d.damage * Enemies.damageMul end
   end
 end
 

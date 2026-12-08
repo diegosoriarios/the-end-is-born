@@ -3,6 +3,7 @@
 local Settings = require("src.core.settings")
 local Persistence = require("src.core.persistence")
 local Checklist = require("src.sim.checklist")
+local modesData = require("src.data.modes")
 
 local Menu = {}
 
@@ -60,7 +61,7 @@ function Menu.mainButtons()
   if Persistence.exists() then
     items[#items + 1] = { "Continue", "continue" }
   end
-  items[#items + 1] = { "New Cult", "start" }
+  items[#items + 1] = { "New Cult", "setup" }
   items[#items + 1] = { "How to Play", "help" }
   items[#items + 1] = { "Settings", "settings" }
   items[#items + 1] = { "Quit", "quit" }
@@ -100,8 +101,45 @@ function Menu.settingsButtons()
   return btns
 end
 
+function Menu.openRunSetup(S)
+  S.runSetup = S.newRunConfig and S.newRunConfig() or {
+    mode = "standard", difficulty = "normal", seed = love.math.random(100000, 999999), postVictory = false,
+  }
+  S.runSetupOpen = true
+end
+
+local function cycle(list, value)
+  for i = 1, #list do
+    if list[i] == value then return list[(i % #list) + 1] end
+  end
+  return list[1]
+end
+
+function Menu.runSetupButtons(S)
+  local w, h = love.graphics.getWidth(), love.graphics.getHeight()
+  local bw, bh, gap = 420, 46, 10
+  local total = 5 * bh + 4 * gap
+  local x = (w - bw) / 2
+  local y = h / 2 - total / 2 + 30
+  local setup = S.runSetup or S.newRunConfig()
+  local diff = modesData.difficulties[setup.difficulty] or modesData.difficulties.normal
+  local mode = modesData.modes[setup.mode] or modesData.modes.standard
+  local btns = {}
+  local function add(label, action)
+    btns[#btns + 1] = { x = x, y = y, w = bw, h = bh, label = label, action = action }
+    y = y + bh + gap
+  end
+  add("Difficulty: " .. diff.name, "cycle_difficulty")
+  add("Mode: " .. mode.name, "cycle_mode")
+  add("Seed: " .. tostring(setup.seed) .. "  (reroll)", "reroll_seed")
+  add("Start Cult", "begin_run")
+  add("Back", "setup_back")
+  return btns
+end
+
 function Menu.layout(S)
   if S.confirm then return confirmButtons(S) end
+  if S.runSetupOpen then return Menu.runSetupButtons(S) end
   if S.settingsOpen then return Menu.settingsButtons() end
   if S.mode == "menu" then return Menu.mainButtons() end
   return Menu.pauseButtons()
@@ -141,7 +179,20 @@ function Menu.handleClick(mx, my, S)
   for _, b in ipairs(Menu.layout(S)) do
     if pointInRect(mx, my, b) then
       local a = b.action
-      if a == "start" then
+      if a == "setup" then
+        Menu.openRunSetup(S)
+      elseif a == "cycle_difficulty" then
+        S.runSetup.difficulty = cycle(modesData.difficultyOrder, S.runSetup.difficulty)
+      elseif a == "cycle_mode" then
+        S.runSetup.mode = cycle(modesData.modeOrder, S.runSetup.mode)
+      elseif a == "reroll_seed" then
+        S.runSetup.seed = love.math.random(100000, 999999)
+      elseif a == "begin_run" then
+        S.pendingRunConfig = S.runSetup
+        Menu.confirm(S, "start")
+      elseif a == "setup_back" then
+        S.runSetupOpen = false
+      elseif a == "start" then
         Menu.confirm(S, "start")
       elseif a == "continue" then
         local ok = Persistence.load(S)
@@ -245,7 +296,23 @@ function Menu.drawTitle(S)
   love.graphics.setColor(0.7, 0.6, 0.8)
   local sub = "grow the flock  ·  feed the dark  ·  birth the end"
   love.graphics.print(sub, w / 2 - fonts.small:getWidth(sub) / 2, h / 2 - 110)
-  if not S.settingsOpen then
+  if S.runSetupOpen then
+    local pw, ph = 560, 430
+    local px, py = (w - pw) / 2, (h - ph) / 2
+    love.graphics.setColor(0.08, 0.06, 0.12, 0.98)
+    love.graphics.rectangle("fill", px, py, pw, ph, 8)
+    love.graphics.setColor(0.55, 0.32, 0.68)
+    love.graphics.rectangle("line", px, py, pw, ph, 8)
+    love.graphics.setFont(fonts.big)
+    love.graphics.setColor(0.85, 0.6, 0.95)
+    local title = "NEW CULT"
+    love.graphics.print(title, w / 2 - fonts.big:getWidth(title) / 2, py + 26)
+    love.graphics.setFont(fonts.small)
+    love.graphics.setColor(0.72, 0.64, 0.82)
+    local sub = "Choose a difficulty and a mode. The seed changes the world."
+    love.graphics.print(sub, w / 2 - fonts.small:getWidth(sub) / 2, py + 62)
+    drawButtons(Menu.runSetupButtons(S))
+  elseif not S.settingsOpen then
     drawButtons(Menu.mainButtons())
   end
   if S.menuNotice then

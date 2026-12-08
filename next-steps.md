@@ -8,7 +8,9 @@
 >
 > **Cult identity status:** servants have names and traits, village Devotion rises from sacrifices and horde survival, and the Altar offers five rites: Fervor, Warding, Insight, Vessel, and Plenty.
 
-> **Validation status:** new `--controls`, `--gates`, `--resources`, `--enemies`, `--identity`, and `--rites` harnesses cover the new systems. Balance pass tuned sapper explosions, summoner limits, shieldbearer armor, and the Devotion work multiplier.
+> **Validation status:** new `--controls`, `--gates`, `--resources`, `--enemies`, `--identity`, `--rites`, `--modes`, `--seed`, and `--results` harnesses cover the new systems. Balance pass tuned sapper explosions, summoner limits, shieldbearer armor, and the Devotion work multiplier.
+
+> **Modes status:** run setup now supports difficulty presets, Standard/Endless modes, world seeds, a result/statistics screen, and post-victory endless continuation.
 
 > **Military status:** Barracks swordsmen, Archery Range archers, Catapult splash artillery, three military research projects, two customs, and a `--company` harness are implemented. The Blood-age **Light Brainwash** research unlocks both military buildings; barracks/archery train brainwashed recruits (army cap, not population) and support release or volunteer conversion. Clay adds renewable Clay Pits, Kiln-fired golems, Rammed Earth walls, and Clay Idol Faith.
 
@@ -26,8 +28,8 @@ The core loop is playable and stable, but it is still a polished prototype rathe
 
 - **Corrupt saves now fail visibly.** `Continue` reports an unreadable save, and valid `save.bak` data is loaded automatically with an in-game notice.
 - **One save slot remains, but writes keep a backup.** `save.dat` is backed up to `save.bak` before replacement, and restore validates the snapshot shape. There is still no delete/restore UI.
-- **No post-victory or post-defeat flow.** Victory/game-over shows an ending message and `Restart` only (`src/ui/ui.lua:790`); there is no stats summary or “continue playing” option.
-- **No end-game statistics screen.** Kills, deaths, years survived, births, and sacrifices are tracked internally but not presented as a result screen.
+- **Result flow is in place.** Victory/game-over now show run statistics, New Cult/Main Menu/Restart, and victory offers Continue into endless play.
+- **End-game statistics are presented:** years, hordes, kills, deaths, births, sacrifices, peak population, buildings, Devotion, and Antichrist pacts.
 
 ### 3. Build and villager management
 
@@ -39,12 +41,12 @@ The core loop is playable and stable, but it is still a polished prototype rathe
 
 ### 4. Content depth and long-term play
 
-- **Content roster is growing:** 8 enemy kinds, 21 buildable buildings, 16 research projects, 5 ages, 7 resources, and 18 checklist entries. Most ages are still resource/sacrifice gates rather than new mechanics.
-- **Enemy variety is growing:** sappers pressure structures, summoners spawn reinforcements, and shieldbearers resist arrows; there are still no flyers or dedicated healers.
+- **Content roster is growing:** 10 enemy kinds, 21 buildable buildings, 16 research projects, 5 ages, 7 resources, and 18 checklist entries. Most ages are still resource/sacrifice gates rather than new mechanics.
+- **Enemy variety is broader:** sappers pressure structures, summoners spawn reinforcements, shieldbearers resist arrows, wraiths bypass walls, and shamans heal the horde.
 - **No building/research branching:** research is a flat list of passive projects; the only building upgrade is School → University.
 - **Villagers have names and traits, but still lack individual needs, morale, equipment, family tree, education, and meaningful childhood behavior.**
 - **Rituals are broader:** burn, sacrifice, five Altar rites, conception, and the final birth; the Antichrist still exists mainly as victory text.
-- **No difficulty, sandbox, endless, challenge, or seed modes;** the only fallback is the year-12 victory.
+- **Standard/Endless modes, difficulty presets, and world seeds are in place.** Sandbox, challenge modifiers, and full deterministic runs are still missing.
 - **Wood and stone can be renewed.** Natural trees/rocks are finite, but Forester’s Groves and Quarries create renewable nodes for long games.
 
 ### 5. Presentation, release, and technical risks

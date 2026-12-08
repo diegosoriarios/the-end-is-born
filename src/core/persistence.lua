@@ -18,7 +18,7 @@ local Flow = require("src.sim.flowfield")
 
 local Persistence = {}
 
-local VERSION = 6
+local VERSION = 7
 
 function Persistence.exists()
   return Save.exists()
@@ -36,6 +36,11 @@ function Persistence.snapshot(S)
     year = cal.year, month = cal.month, t = cal.t,
     epoch = cal.epoch, apocalypse = cal.apocalypse, hordeDue = cal.hordeDue,
   }
+  local rc = S.runConfig or {}
+  snap.runConfig = { mode = rc.mode, difficulty = rc.difficulty, seed = rc.seed, postVictory = rc.postVictory }
+  local rs = S.runStats or {}
+  snap.runStats = { births = rs.births or 0, buildingsBuilt = rs.buildingsBuilt or 0, peakPopulation = rs.peakPopulation or 0 }
+  snap.postVictory = S.postVictory or false
   snap.stock = { wood = S.stock.wood, food = S.stock.food, stone = S.stock.stone, clay = S.stock.clay or 0,
     bone = S.stock.bone or 0, faith = S.stock.faith or 0, corpse = S.stock.corpse or 0 }
   snap.village = { hp = S.village.hp, maxHp = S.village.maxHp }
@@ -122,6 +127,7 @@ function Persistence.snapshot(S)
       hp = Enemies.hp[i], maxHp = Enemies.maxHp[i],
       attackTimer = Enemies.attackTimer[i], blk = Enemies.blk[i],
       summonTimer = Enemies.summonTimer[i], summoned = Enemies.summoned[i],
+      healTimer = Enemies.healTimer[i],
     }
   end
   snap.enemies = el
@@ -177,7 +183,12 @@ end
 
 function Persistence.restore(S, snap)
   if not snap or not snap.version or snap.version < 1 or snap.version > VERSION then return false end
+  S.pendingRunConfig = snap.runConfig or S.newRunConfig()
   S.reset()
+  S.pendingRunConfig = nil
+  S.runConfig = snap.runConfig or S.runConfig
+  S.runStats = snap.runStats or { births = 0, buildingsBuilt = 0, peakPopulation = 0 }
+  S.postVictory = snap.postVictory or false
   local cal = S.waves.calendar
   cal.year = snap.calendar.year
   cal.month = snap.calendar.month
@@ -214,6 +225,7 @@ function Persistence.restore(S, snap)
   w.number = snap.waves.number
   w.apocCount = snap.waves.apocCount
   w.hordesSurvived = snap.waves.hordesSurvived
+  S.applyRunConfig(S.runConfig)
   S._devotionHorde = w.hordesSurvived or 0
   w.clock = snap.waves.clock
   w.ti = snap.waves.ti
@@ -247,6 +259,8 @@ function Persistence.validate(snap)
   if snap.golemDeaths ~= nil and type(snap.golemDeaths) ~= "number" then return false end
   if snap.devotion ~= nil and type(snap.devotion) ~= "number" then return false end
   if snap.riteFervor ~= nil and type(snap.riteFervor) ~= "number" then return false end
+  if snap.runConfig ~= nil and type(snap.runConfig) ~= "table" then return false end
+  if snap.runStats ~= nil and type(snap.runStats) ~= "table" then return false end
   if snap.stock.clay ~= nil and type(snap.stock.clay) ~= "number" then return false end
   if type(snap.calendar.year) ~= "number" or type(snap.calendar.month) ~= "number" then return false end
   if type(snap.stock.wood) ~= "number" or type(snap.stock.food) ~= "number"

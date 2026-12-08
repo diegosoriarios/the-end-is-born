@@ -10,14 +10,15 @@ local Waves = {}
 Waves.__index = Waves
 
 -- Flatten a wave definition into a time-sorted list of spawn events.
-local function buildTimeline(def, hpMul)
+local function buildTimeline(def, hpMul, countMul)
   local evs = {}
   local groups = def.groups or {}
+  countMul = countMul or 1
   for g = 1, #groups do
     local grp = groups[g]
     local gap = grp.gap or waveData.spawnInterval
     local delay = grp.delay or 0
-    local count = grp.count or 0
+    local count = math.max(1, math.floor((grp.count or 0) * countMul))
     local mul = hpMul * (grp.hpMul or 1)
     for k = 0, count - 1 do
       evs[#evs + 1] = { t = delay + k * gap, kind = grp.kind, edge = grp.edge or "random", hpMul = mul }
@@ -40,6 +41,10 @@ function Waves.new()
     hordesSurvived = 0,
     pv = nil,
     pvKey = nil,
+    difficulty = nil,
+    countMul = 1,
+    victoryEnabled = true,
+    mode = "standard",
   }, Waves)
 end
 
@@ -53,11 +58,14 @@ function Waves.resolveWave(year)
   return waveData.waves[year] or (waveData.default and waveData.default(year) or nil)
 end
 
-function Waves.startDef(cal, apocCount)
+function Waves.startDef(cal, apocCount, difficulty)
+  local diff = difficulty or {}
   if cal.apocalypse then
-    return waveData.apocalypse(apocCount + 1), 1 + waveData.apocHpGrowth * apocCount
+    local growth = waveData.apocHpGrowth * apocCount * (diff.hpGrowthMul or 1)
+    return waveData.apocalypse(apocCount + 1), (1 + growth) * (diff.hpMul or 1)
   end
-  return Waves.resolveWave(cal.year), 1 + waveData.hpGrowth * (cal.year - 1)
+  local growth = waveData.hpGrowth * (cal.year - 1) * (diff.hpGrowthMul or 1)
+  return Waves.resolveWave(cal.year), (1 + growth) * (diff.hpMul or 1)
 end
 
 -- Next horde summary for the HUD (cached; only `secs` updates per frame).
@@ -65,7 +73,7 @@ function Waves:preview()
   local cal = self.calendar
   local key = cal.apocalypse and ("a" .. self.apocCount) or ("y" .. cal.year)
   if self.pvKey ~= key or not self.pv then
-    local def, hpMul = Waves.startDef(cal, self.apocCount)
+    local def, hpMul = Waves.startDef(cal, self.apocCount, self.difficulty)
     local counts, order, edges = {}, {}, {}
     if def then
       for _, grp in ipairs(def.groups or {}) do
@@ -73,7 +81,7 @@ function Waves:preview()
           counts[grp.kind] = 0
           order[#order + 1] = grp.kind
         end
-        counts[grp.kind] = counts[grp.kind] + (grp.count or 0)
+        counts[grp.kind] = counts[grp.kind] + math.max(1, math.floor((grp.count or 0) * (self.countMul or 1)))
         local e = grp.edge
         if type(e) == "table" then
           for _, name in ipairs(e) do edges[name] = true end
@@ -128,11 +136,13 @@ function Waves:startWave()
   if cal.apocalypse then
     self.apocCount = self.apocCount + 1
     def = waveData.apocalypse(self.apocCount)
-    hpMul = 1 + waveData.apocHpGrowth * (self.apocCount - 1)
+    local diff = self.difficulty or {}
+    local growth = waveData.apocHpGrowth * (self.apocCount - 1) * (diff.hpGrowthMul or 1)
+    hpMul = (1 + growth) * (diff.hpMul or 1)
     self.number = self.apocCount
   else
     self.number = cal.year
-    def, hpMul = Waves.startDef(cal, self.apocCount)
+    def, hpMul = Waves.startDef(cal, self.apocCount, self.difficulty)
   end
   if self.hexMul then
     hpMul = hpMul * self.hexMul
@@ -142,7 +152,7 @@ function Waves:startWave()
   self.clock = 0
   self.ti = 1
   self.bossKind = def and def.boss or nil
-  self.timeline = def and buildTimeline(def, hpMul) or {}
+  self.timeline = def and buildTimeline(def, hpMul, self.countMul) or {}
   self.pvKey = nil
   if self.bossKind then Camera.shake(8, 0.7) else Camera.shake(3, 0.35) end
   Audio.play("horn")
@@ -175,7 +185,7 @@ function Waves:update(dt, ctx)
     ctx.villagers.demobilize()
     if not cal.apocalypse then
       self.hordesSurvived = math.max(self.hordesSurvived, self.number)
-      if waveData.victoryYear and self.number >= waveData.victoryYear then
+      if self.victoryEnabled and waveData.victoryYear and self.number >= waveData.victoryYear then
         ctx.ending = "years"
         ctx.mode = "victory"
       end

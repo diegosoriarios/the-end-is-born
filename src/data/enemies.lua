@@ -36,6 +36,16 @@ return {
     wallDamageMul = 2, armor = 0.55,
     color = { { 0.40, 0.44, 0.58 }, { 0.16, 0.18, 0.26 }, { 0.76, 0.82, 1.0 } },
   },
+  wraith = {
+    name = "Wraith", hp = 70, speed = 46, r = 7, damage = 7, attackInterval = 1.2,
+    flying = true,
+    color = { { 0.48, 0.62, 0.82 }, { 0.16, 0.24, 0.38 }, { 0.82, 0.95, 1.0 } },
+  },
+  shaman = {
+    name = "Shaman", hp = 80, speed = 30, r = 7, damage = 6, attackInterval = 2.0,
+    healInterval = 4, healRadius = 120, healAmount = 18,
+    color = { { 0.32, 0.66, 0.48 }, { 0.10, 0.28, 0.18 }, { 0.70, 1.0, 0.74 } },
+  },
   behemoth = {
     name = "Behemoth", hp = 1800, speed = 16, r = 18, damage = 60, attackInterval = 2.0,
     wallDamageMul = 8, boss = true,

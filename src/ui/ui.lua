@@ -17,6 +17,7 @@ local enemyData = require("src.data.enemies")
 local buildingData = require("src.data.buildings")
 local potionData = require("src.data.potions")
 local vData = require("src.data.villagers")
+local modesData = require("src.data.modes")
 
 local UI = {}
 
@@ -528,7 +529,20 @@ function UI.buildButtons(S)
     buildRoster(S)
   else
     local w, h = love.graphics.getWidth(), love.graphics.getHeight()
-    buttons[#buttons + 1] = { x = w / 2 - 95, y = h / 2 + 56, w = 190, h = 44, label = "Restart [R]", action = "restart" }
+    local items = {}
+    if S.mode == "victory" then items[#items + 1] = { "Continue", "continueVictory" } end
+    items[#items + 1] = { "New Cult", "newCult" }
+    items[#items + 1] = { "Main Menu", "mainmenu" }
+    items[#items + 1] = { "Restart", "restart" }
+    local bw, bh, gap = 150, 42, 8
+    local total = #items * bw + (#items - 1) * gap
+    local x = (w - total) / 2
+    for i = 1, #items do
+      buttons[#buttons + 1] = {
+        x = x + (i - 1) * (bw + gap), y = h / 2 + 190, w = bw, h = bh,
+        label = items[i][1], action = items[i][2],
+      }
+    end
   end
   return buttons
 end
@@ -543,6 +557,21 @@ function UI.handleClick(mx, my, S)
       Audio.play("click")
       if b.action == "restart" then
         S.reset()
+      elseif b.action == "continueVictory" then
+        S.continueAfterVictory()
+      elseif b.action == "newCult" then
+        S.mode = "menu"
+        S.paused = false
+        S.settingsOpen = false
+        S.helpOpen = false
+        S.runSetup = S.newRunConfig()
+        S.runSetupOpen = true
+      elseif b.action == "mainmenu" then
+        S.mode = "menu"
+        S.paused = false
+        S.settingsOpen = false
+        S.runSetupOpen = false
+        S.helpOpen = false
       elseif b.tab then
         S.buildCategory = b.tab
       elseif b.checklistToggle then
@@ -958,6 +987,7 @@ local HELP_LINES = {
   "Forester's Groves and Quarries renew wood and stone for long games.",
   "The Clay Idol gives passive Faith, and Kiln Firing unlocks ranged Fired Golems.",
   "Sappers break walls, summoners call grunts, and shieldbearers resist arrows; use catapults or golems.",
+  "Wraiths pass through walls, and shamans heal nearby enemies; focus them first.",
   "Servants have names and traits. Devotion rises from sacrifices and horde survival, and falls with deaths.",
   "Select a servant, then open the Altar to choose that specific offering for a rite.",
   "",
@@ -1146,8 +1176,9 @@ function UI.draw(S)
     end
     if S.debug then drawDebug(S, TOP_H + 8 + panelH + 8) end
   elseif S.mode == "gameover" or S.mode == "victory" then
-    love.graphics.setColor(0, 0, 0, 0.6)
+    love.graphics.setColor(0, 0, 0, 0.62)
     love.graphics.rectangle("fill", 0, 0, w, h)
+    local rs = S.resultStats and S.resultStats() or {}
     love.graphics.setFont(bigFont)
     if S.mode == "gameover" then
       love.graphics.setColor(0.9, 0.2, 0.22)
@@ -1163,25 +1194,47 @@ function UI.draw(S)
         no_vessel = "The custom demands a couple, but none remain.",
       }
       local t = titles[S.ending] or titles.fallen
-      love.graphics.print(t, w / 2 - bigFont:getWidth(t) / 2, h / 2 - 70)
+      love.graphics.print(t, w / 2 - bigFont:getWidth(t) / 2, h / 2 - 160)
       local sub = subs[S.ending]
       if sub then
         love.graphics.setFont(smallFont)
         love.graphics.setColor(0.85, 0.78, 0.9)
-        love.graphics.print(sub, w / 2 - smallFont:getWidth(sub) / 2, h / 2 - 10)
+        love.graphics.print(sub, w / 2 - smallFont:getWidth(sub) / 2, h / 2 - 110)
       end
     else
       love.graphics.setColor(0.72, 0.4, 0.85)
       local born = S.ending == "birth"
       local t = born and "THE ANTICHRIST IS BORN" or "THE HORDE IS SATED... FOR NOW"
-      love.graphics.print(t, w / 2 - bigFont:getWidth(t) / 2, h / 2 - 70)
+      love.graphics.print(t, w / 2 - bigFont:getWidth(t) / 2, h / 2 - 160)
       love.graphics.setFont(smallFont)
       love.graphics.setColor(0.8, 0.75, 0.9)
       local sub = born and "Nine months of fire. The prophecy is fulfilled." or "The horde years are survived... the prophecy stirs"
       if born and (S.victoryPower or 0) > 0 then
         sub = sub .. (" The vessel bore " .. S.victoryPower .. " pacts.")
       end
-      love.graphics.print(sub, w / 2 - smallFont:getWidth(sub) / 2, h / 2 - 10)
+      love.graphics.print(sub, w / 2 - smallFont:getWidth(sub) / 2, h / 2 - 110)
+    end
+    local run = S.runConfig or {}
+    local diff = modesData.difficulties[run.difficulty] and modesData.difficulties[run.difficulty].name or "Normal"
+    local mode = modesData.modes[run.mode] and modesData.modes[run.mode].name or "Standard"
+    local lines = {
+      ("%s · %s · seed %s"):format(mode, diff, tostring(run.seed or "?")),
+      ("Years survived: %d"):format(rs.years or 0),
+      ("Hordes survived: %d"):format(rs.hordes or 0),
+      ("Enemies killed: %d"):format(rs.kills or 0),
+      ("Servants lost: %d"):format(rs.deaths or 0),
+      ("Births: %d"):format(rs.births or 0),
+      ("Sacrifices: %d"):format(rs.sacrifices or 0),
+      ("Peak population: %d"):format(rs.peakPopulation or 0),
+      ("Buildings built: %d"):format(rs.buildingsBuilt or 0),
+      ("Final Devotion: %d"):format(rs.devotion or 0),
+      ("Antichrist pacts: %d"):format(rs.pacts or 0),
+    }
+    love.graphics.setFont(debugFont)
+    love.graphics.setColor(0.82, 0.76, 0.92)
+    local startY = h / 2 - 75
+    for i = 1, #lines do
+      love.graphics.print(lines[i], w / 2 - debugFont:getWidth(lines[i]) / 2, startY + (i - 1) * 19)
     end
   end
 

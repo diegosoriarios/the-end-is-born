@@ -29,6 +29,7 @@ local UI = require("src.ui.ui")
 local resData = require("src.data.resources")
 local vData = require("src.data.villagers")
 local buildingData = require("src.data.buildings")
+local modesData = require("src.data.modes")
 
 local State = {}
 
@@ -92,9 +93,77 @@ local function buildStressWalls(v)
   end
 end
 
+function State.newRunConfig()
+  return {
+    mode = "standard",
+    difficulty = "normal",
+    seed = love.math.random(100000, 999999),
+    postVictory = false,
+  }
+end
+
+function State.applyRunConfig(cfg)
+  cfg = cfg or State.newRunConfig()
+  cfg.mode = modesData.modes[cfg.mode] and cfg.mode or "standard"
+  cfg.difficulty = modesData.difficulties[cfg.difficulty] and cfg.difficulty or "normal"
+  cfg.seed = cfg.seed or love.math.random(100000, 999999)
+  cfg.postVictory = cfg.postVictory or false
+  State.runConfig = cfg
+  local diff = modesData.difficulties[cfg.difficulty]
+  if State.waves then
+    State.waves.difficulty = diff
+    State.waves.countMul = diff.countMul or 1
+    State.waves.mode = cfg.mode
+    State.waves.victoryEnabled = cfg.mode ~= "endless" and not cfg.postVictory
+  end
+  Enemies.setDamageMultiplier(diff.damageMul or 1)
+  State.postVictory = cfg.postVictory
+end
+
+function State.startRun(config)
+  State.pendingRunConfig = config or State.newRunConfig()
+  State.reset()
+end
+
+function State.continueAfterVictory()
+  if State.mode ~= "victory" then return false end
+  State.postVictory = true
+  State.runConfig.mode = "endless"
+  State.runConfig.postVictory = true
+  State.waves.mode = "endless"
+  State.waves.victoryEnabled = false
+  State.mode = "playing"
+  State.paused = false
+  State.ending = nil
+  return true
+end
+
+function State.resultStats()
+  local cal = State.waves and State.waves.calendar or { year = 0 }
+  local rs = State.runStats or {}
+  return {
+    years = cal.year or 0,
+    hordes = State.waves and State.waves.hordesSurvived or 0,
+    kills = Enemies.kills or 0,
+    deaths = Villagers.deaths or 0,
+    births = rs.births or 0,
+    sacrifices = Checklist.sacrifices or 0,
+    peakPopulation = rs.peakPopulation or Villagers.population(),
+    buildingsBuilt = rs.buildingsBuilt or 0,
+    devotion = math.floor(Villagers.devotion or 50),
+    pacts = State.victoryPower or 0,
+  }
+end
+
 function State.reset()
   UI.load()
+  local cfg = State.pendingRunConfig or State.runConfig or State.newRunConfig()
+  State.pendingRunConfig = nil
   State.mode = "playing"
+  State.runSetupOpen = false
+  State.runConfig = cfg
+  State.postVictory = cfg.postVictory or false
+  State.runStats = { births = 0, buildingsBuilt = 0, peakPopulation = 0 }
   State.helpOpen = false
   State.confirm = nil
   State.rosterOpen = false
@@ -139,6 +208,11 @@ function State.reset()
     faith = resData.starting.faith or 0,
     corpse = resData.starting.corpse or 0,
   }
+  local startDiff = modesData.difficulties[cfg.difficulty] or modesData.difficulties.normal
+  local startMul = startDiff.startResMul or 1
+  for res, amt in pairs(State.stock) do
+    State.stock[res] = math.floor((amt or 0) * startMul)
+  end
   State.village = Village.new(Grid.pixelWidth() / 2, Grid.pixelHeight() / 2)
   State.enemies = Enemies
   State.towers = Towers
@@ -150,6 +224,7 @@ function State.reset()
   State.nodes = Nodes
   State.flow = Flow
   State.waves = Waves.new()
+  State.applyRunConfig(cfg)
   State.checklist = Checklist
   State.occult = Occult
   Checklist.reset()
@@ -215,6 +290,7 @@ function State.reset()
     if wx then Nodes.removeAt(wx, wy) end
   end)
   Buildings.setBuiltHook(function(i)
+    if State.runStats then State.runStats.buildingsBuilt = (State.runStats.buildingsBuilt or 0) + 1 end
     local d = buildingData[Buildings.kind[i]]
     if d and d.role == "farm" and d.food then
       Nodes.add(d.food, Buildings.x[i], Buildings.y[i])
@@ -223,11 +299,12 @@ function State.reset()
     end
   end)
   Flow.rebake(State.villageCells)
-  Nodes.generate(State.village)
+  Nodes.generate(State.village, State.runConfig.seed)
   for f = 1, vData.startFamilies do
     Villagers.spawn(State.village.x + 30 + (f - 1) * 16, State.village.y - 20, "m", f)
     Villagers.spawn(State.village.x + 30 + (f - 1) * 16, State.village.y + 20, "f", f)
   end
+  State.runStats.peakPopulation = Villagers.population()
   State.smoke = nil
   State.stress = nil
   State.menu = nil
@@ -316,6 +393,15 @@ function State.reset()
   elseif love.filesystem.getInfo("rites.flag") then
     State.ritesTest = 4
     State.ritesAction = 3
+  elseif love.filesystem.getInfo("modes.flag") then
+    State.modeTest = 4
+    State.modeAction = 3
+  elseif love.filesystem.getInfo("seed.flag") then
+    State.seedTest = 4
+    State.seedAction = 3
+  elseif love.filesystem.getInfo("results.flag") then
+    State.resultsTest = 4
+    State.resultsAction = 3
   elseif love.filesystem.getInfo("smoke.flag") then
     State.smoke = 2600
     State.smokeAction = 2570
@@ -339,7 +425,8 @@ function State.reset()
     State.lifeGestate = nil
   end
   State.harness = (State.smoke or State.stress or State.stress2 or State.test or State.life or State.menu or State.shot or State.save or State.content or State.ages or State.research or State.farm or State.grave or State.war or State.assign or State.path or State.spit or State.pair or State.ux or State.occ or State.necro or State.company
-    or State.controls or State.gates or State.resources or State.enemyTest or State.identity or State.ritesTest) and true or false
+    or State.controls or State.gates or State.resources or State.enemyTest or State.identity or State.ritesTest
+    or State.modeTest or State.seedTest or State.resultsTest) and true or false
   State.paused = false
   State._savedYear = State.waves.calendar.year
   State._pendingSave = false
@@ -671,6 +758,7 @@ end
 local function contentUpdate()
   if State.content ~= 8 then return end
   local buildingData = require("src.data.buildings")
+local modesData = require("src.data.modes")
   local ageData = require("src.data.ages")
   local entries = require("src.data.checklist")
   local ageId = {}
@@ -1486,6 +1574,12 @@ local function enemyHarnessUpdate()
     Enemies.damage(shield, 100, "siege")
     local siege = hp1 - Enemies.hp[shield]
     local armored = physical < siege
+    local shaman = Enemies.spawn(v.x + 250, v.y + 50, "shaman", 1)
+    local hurt = Enemies.spawn(v.x + 255, v.y + 50, "grunt", 1)
+    Enemies.hp[hurt], Enemies.maxHp[hurt] = 1, 100
+    Enemies.healTimer[shaman] = 0
+    Enemies.update(0.1, State)
+    local healed = Enemies.hp[hurt] > 1
     local gx, gy = Grid.worldToTile(v.x + 400, v.y)
     Walls.place(gx, gy, true)
     local wi = Walls.n
@@ -1494,9 +1588,9 @@ local function enemyHarnessUpdate()
     Enemies.damage(sapper, 999, "physical")
     Enemies.compact()
     local exploded = (Walls.n < wi) or (Walls.hp[wi] and Walls.hp[wi] < wallHp)
-    local pass = summoned and armored and exploded
-    harnessDone("enemies", pass, ("summon=%s armor=%d/%d explode=%s"):format(
-      tostring(summoned), physical, siege, tostring(exploded)))
+    local pass = summoned and armored and healed and exploded
+    harnessDone("enemies", pass, ("summon=%s armor=%d/%d heal=%s explode=%s"):format(
+      tostring(summoned), physical, siege, tostring(healed), tostring(exploded)))
   end
   if State.enemyTest and State.enemyTest <= 0 then
     harnessDone("enemies", false, "timeout")
@@ -1589,6 +1683,72 @@ local function ritesUpdate()
   end
 end
 
+
+local function modesUpdate()
+  if State.modeAction and State.modeTest == State.modeAction then
+    State.startRun({ mode = "endless", difficulty = "hard", seed = 424242, postVictory = false })
+    local diff = State.waves.difficulty
+    local modeOk = State.runConfig.mode == "endless" and State.waves.victoryEnabled == false
+    local hardOk = diff and diff.name == "Hard" and Enemies.damageMul == 1.2
+    local stockOk = State.stock.wood == math.floor(40 * 0.75)
+    local pass = modeOk and hardOk and stockOk
+    harnessDone("modes", pass, ("mode=%s hard=%s stock=%d"):format(
+      tostring(modeOk), tostring(hardOk), State.stock.wood))
+  end
+  if State.modeTest and State.modeTest <= 0 then harnessDone("modes", false, "timeout") end
+end
+
+local function seedUpdate()
+  if State.seedAction and State.seedTest == State.seedAction then
+    Nodes.generate(State.village, 12345)
+    local first = {}
+    for i = 1, #Nodes.list do
+      first[i] = { x = Nodes.list[i].x, y = Nodes.list[i].y, kind = Nodes.list[i].kind }
+    end
+    Nodes.generate(State.village, 12345)
+    local same = #first == #Nodes.list
+    if same then
+      for i = 1, #first do
+        if first[i].x ~= Nodes.list[i].x or first[i].y ~= Nodes.list[i].y or first[i].kind ~= Nodes.list[i].kind then
+          same = false
+          break
+        end
+      end
+    end
+    Nodes.generate(State.village, 54321)
+    local different = #first ~= #Nodes.list
+    if not different then
+      for i = 1, #first do
+        if first[i].x ~= Nodes.list[i].x or first[i].y ~= Nodes.list[i].y then
+          different = true
+          break
+        end
+      end
+    end
+    harnessDone("seed", same and different, ("same=%s different=%s"):format(tostring(same), tostring(different)))
+  end
+  if State.seedTest and State.seedTest <= 0 then harnessDone("seed", false, "timeout") end
+end
+
+local function resultsUpdate()
+  if State.resultsAction and State.resultsTest == State.resultsAction then
+    State.runStats.births = 3
+    State.runStats.buildingsBuilt = 7
+    State.runStats.peakPopulation = 9
+    State.victoryPower = 2
+    State.mode = "victory"
+    State.ending = "birth"
+    local rs = State.resultStats()
+    local statsOk = rs.births == 3 and rs.buildingsBuilt == 7 and rs.peakPopulation == 9 and rs.pacts == 2
+    local continued = State.continueAfterVictory()
+    local continueOk = continued and State.mode == "playing" and State.postVictory
+      and State.waves.victoryEnabled == false and State.runConfig.mode == "endless"
+    harnessDone("results", statsOk and continueOk, ("stats=%s continue=%s"):format(
+      tostring(statsOk), tostring(continueOk)))
+  end
+  if State.resultsTest and State.resultsTest <= 0 then harnessDone("results", false, "timeout") end
+end
+
 function State.update(dt)
   if State.controls then
     State.controls = State.controls - 1
@@ -1619,6 +1779,21 @@ function State.update(dt)
     State.ritesTest = State.ritesTest - 1
     ritesUpdate()
     if not State.ritesTest or State.ritesTest <= 0 then return end
+  end
+  if State.modeTest then
+    State.modeTest = State.modeTest - 1
+    modesUpdate()
+    if not State.modeTest or State.modeTest <= 0 then return end
+  end
+  if State.seedTest then
+    State.seedTest = State.seedTest - 1
+    seedUpdate()
+    if not State.seedTest or State.seedTest <= 0 then return end
+  end
+  if State.resultsTest then
+    State.resultsTest = State.resultsTest - 1
+    resultsUpdate()
+    if not State.resultsTest or State.resultsTest <= 0 then return end
   end
   if State.smoke then
     State.smoke = State.smoke - 1
@@ -1761,6 +1936,9 @@ function State.update(dt)
   EnemyShots.update(dt, State)
   Enemies.compact()
   Villagers.update(dt, State)
+  if State.runStats then
+    State.runStats.peakPopulation = math.max(State.runStats.peakPopulation or 0, Villagers.population())
+  end
   Military.update(dt, State)
   Constructs.update(dt, State)
   Ages.update(dt, State)

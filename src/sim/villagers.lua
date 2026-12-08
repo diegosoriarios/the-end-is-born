@@ -1874,6 +1874,7 @@ advanceMonths = function(n, ctx)
             baby.growLeft = vData.growMonths
             baby.r = vData.childR
             Villagers.inheritTraits(baby, c.a, c.b)
+            if ctx.runStats then ctx.runStats.births = (ctx.runStats.births or 0) + 1 end
             c.pregnant = false
             if Villagers.onNotice then Villagers.onNotice("A child is born to the flock", nil) end
           else

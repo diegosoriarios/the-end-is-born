@@ -7,14 +7,19 @@ function Nodes.clear()
   Nodes.list = {}
 end
 
-function Nodes.generate(village)
+function Nodes.generate(village, seed)
   Nodes.clear()
+  local rng = seed and love.math.newRandomGenerator(seed) or nil
+  local function rand(a, b)
+    if rng then return rng:random(a, b) end
+    return love.math.random(a, b)
+  end
   for kind, d in pairs(nodeData) do
     for _ = 1, d.count do
       local x, y
       for _ = 1, 20 do
-        x = love.math.random(60, Grid.pixelWidth() - 60)
-        y = love.math.random(60, Grid.pixelHeight() - 60)
+        x = rand(60, Grid.pixelWidth() - 60)
+        y = rand(60, Grid.pixelHeight() - 60)
         local dx, dy = x - village.x, y - village.y
         if dx * dx + dy * dy > 300 * 300 then break end
       end

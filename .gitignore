@@ -26,4 +26,7 @@ resources.flag
 enemies.flag
 identity.flag
 rites.flag
+modes.flag
+seed.flag
+results.flag
 .DS_Store

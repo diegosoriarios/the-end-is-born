@@ -53,6 +53,9 @@ case "$1" in
   --enemies) touch "$DIR/enemies.flag"; shift ;;
   --identity) touch "$DIR/identity.flag"; shift ;;
   --rites) touch "$DIR/rites.flag"; shift ;;
+  --modes) touch "$DIR/modes.flag"; shift ;;
+  --seed) touch "$DIR/seed.flag"; shift ;;
+  --results) touch "$DIR/results.flag"; shift ;;
 esac
 
 if [ "$(uname)" = "Darwin" ] && command -v arch >/dev/null 2>&1 && arch -x86_64 /usr/bin/true 2>/dev/null; then
@@ -63,5 +66,5 @@ fi
 rc=$?
 # Harness flag files are consumed at load; remove them so the next plain run
 # starts the game normally (and the next harness gets a clean pick).
-rm -f "$DIR/smoke.flag" "$DIR/stress.flag" "$DIR/stress2.flag" "$DIR/test.flag" "$DIR/life.flag" "$DIR/menu.flag" "$DIR/shot.flag" "$DIR/save.flag" "$DIR/content.flag" "$DIR/ages.flag" "$DIR/research.flag" "$DIR/farm.flag" "$DIR/grave.flag" "$DIR/war.flag" "$DIR/assign.flag" "$DIR/path.flag" "$DIR/spit.flag" "$DIR/pair.flag" "$DIR/ux.flag" "$DIR/occult.flag" "$DIR/necro.flag" "$DIR/company.flag" "$DIR/controls.flag" "$DIR/gates.flag" "$DIR/resources.flag" "$DIR/enemies.flag" "$DIR/identity.flag" "$DIR/rites.flag"
+rm -f "$DIR/smoke.flag" "$DIR/stress.flag" "$DIR/stress2.flag" "$DIR/test.flag" "$DIR/life.flag" "$DIR/menu.flag" "$DIR/shot.flag" "$DIR/save.flag" "$DIR/content.flag" "$DIR/ages.flag" "$DIR/research.flag" "$DIR/farm.flag" "$DIR/grave.flag" "$DIR/war.flag" "$DIR/assign.flag" "$DIR/path.flag" "$DIR/spit.flag" "$DIR/pair.flag" "$DIR/ux.flag" "$DIR/occult.flag" "$DIR/necro.flag" "$DIR/company.flag" "$DIR/controls.flag" "$DIR/gates.flag" "$DIR/resources.flag" "$DIR/enemies.flag" "$DIR/identity.flag" "$DIR/rites.flag" "$DIR/modes.flag" "$DIR/seed.flag" "$DIR/results.flag"
 exit $rc
