@@ -20,4 +20,10 @@ ux.flag
 occult.flag
 necro.flag
 company.flag
+controls.flag
+gates.flag
+resources.flag
+enemies.flag
+identity.flag
+rites.flag
 .DS_Store

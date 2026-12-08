@@ -8,6 +8,8 @@
 >
 > **Cult identity status:** servants have names and traits, village Devotion rises from sacrifices and horde survival, and the Altar offers five rites: Fervor, Warding, Insight, Vessel, and Plenty.
 
+> **Validation status:** new `--controls`, `--gates`, `--resources`, `--enemies`, `--identity`, and `--rites` harnesses cover the new systems. Balance pass tuned sapper explosions, summoner limits, shieldbearer armor, and the Devotion work multiplier.
+
 > **Military status:** Barracks swordsmen, Archery Range archers, Catapult splash artillery, three military research projects, two customs, and a `--company` harness are implemented. The Blood-age **Light Brainwash** research unlocks both military buildings; barracks/archery train brainwashed recruits (army cap, not population) and support release or volunteer conversion. Clay adds renewable Clay Pits, Kiln-fired golems, Rammed Earth walls, and Clay Idol Faith.
 
 The core loop is playable and stable, but it is still a polished prototype rather than a finished game. The remaining gaps fall into the later buckets.

@@ -201,6 +201,7 @@ function State.reset()
     State.addCorpse(kind == "behemoth" and 3 or 1)
   end
   State.ending = nil
+  State.victoryPower = nil
   State.stats = { simMs = 0, drawMs = 0, frameMs = 0, stepMs = 0 }
   State.villageCells = Grid.cellsInCircle(State.village.x, State.village.y, State.village.r)
   for _, c in ipairs(State.villageCells) do
@@ -297,6 +298,24 @@ function State.reset()
     State.companyEnemy = nil
     State.companySword = nil
     State.companyArcher = nil
+  elseif love.filesystem.getInfo("controls.flag") then
+    State.controls = 4
+    State.controlsAction = 3
+  elseif love.filesystem.getInfo("gates.flag") then
+    State.gates = 4
+    State.gatesAction = 3
+  elseif love.filesystem.getInfo("resources.flag") then
+    State.resources = 4
+    State.resourcesAction = 3
+  elseif love.filesystem.getInfo("enemies.flag") then
+    State.enemyTest = 4
+    State.enemyHarnessAction = 3
+  elseif love.filesystem.getInfo("identity.flag") then
+    State.identity = 4
+    State.identityAction = 3
+  elseif love.filesystem.getInfo("rites.flag") then
+    State.ritesTest = 4
+    State.ritesAction = 3
   elseif love.filesystem.getInfo("smoke.flag") then
     State.smoke = 2600
     State.smokeAction = 2570
@@ -319,7 +338,8 @@ function State.reset()
     State.lifePhase = "setup"
     State.lifeGestate = nil
   end
-  State.harness = (State.smoke or State.stress or State.stress2 or State.test or State.life or State.menu or State.shot or State.save or State.content or State.ages or State.research or State.farm or State.grave or State.war or State.assign or State.path or State.spit or State.pair or State.ux or State.occ or State.necro or State.company) and true or false
+  State.harness = (State.smoke or State.stress or State.stress2 or State.test or State.life or State.menu or State.shot or State.save or State.content or State.ages or State.research or State.farm or State.grave or State.war or State.assign or State.path or State.spit or State.pair or State.ux or State.occ or State.necro or State.company
+    or State.controls or State.gates or State.resources or State.enemyTest or State.identity or State.ritesTest) and true or false
   State.paused = false
   State._savedYear = State.waves.calendar.year
   State._pendingSave = false
@@ -1370,7 +1390,236 @@ local function companyUpdate()
   end
 end
 
+
+local function harnessDone(name, pass, detail)
+  print(("[%s] %s %s"):format(name, pass and "PASS" or "FAIL", detail or ""))
+  love.event.quit()
+end
+
+local function controlsUpdate()
+  if State.controlsAction and State.controls == State.controlsAction then
+    local a, b = Villagers.list[1], Villagers.list[2]
+    State.selectUnit(a, false)
+    State.selectUnit(b, true)
+    local multi = #State.selectedUnits == 2
+    State.assignGroup(1)
+    State.clearSelection()
+    local recalled = State.recallGroup(1)
+    local soldier = Villagers.spawnSoldier("sword", State.village.x, State.village.y, nil)
+    State.selectUnit(soldier, false)
+    local ordered = State.commandSelected(State.village.x + 80, State.village.y + 80)
+    local orderOk = ordered and soldier.guardX == State.village.x + 80 and soldier.guardY == State.village.y + 80
+    local pass = multi and recalled and #State.selectedUnits == 1 and orderOk
+    harnessDone("controls", pass, ("multi=%s recall=%s order=%s"):format(
+      tostring(multi), tostring(recalled), tostring(orderOk)))
+  end
+  if State.controls and State.controls <= 0 then
+    harnessDone("controls", false, "timeout")
+  end
+end
+
+local function gatesUpdate()
+  if State.gatesAction and State.gates == State.gatesAction then
+    local Path = require("src.sim.path")
+    local gx, gy = 10, 10
+    Walls.place(gx, gy, true)
+    local w = Walls.n
+    local gate = Walls.gate[w]
+    local villagerOpen = not Grid.isSolidTile(gx, gy)
+    local enemyBlocked = Grid.isSolidForEnemies(gx, gy)
+    local pathOk = Path.find(gx - 1, gy, gx + 1, gy) ~= nil
+    local pass = gate and villagerOpen and enemyBlocked and pathOk and Walls.hp[w] > 0
+    harnessDone("gates", pass, ("gate=%s villager=%s enemy=%s path=%s"):format(
+      tostring(gate), tostring(villagerOpen), tostring(enemyBlocked), tostring(pathOk)))
+  end
+  if State.gates and State.gates <= 0 then
+    harnessDone("gates", false, "timeout")
+  end
+end
+
+local function resourcesUpdate()
+  if State.resourcesAction and State.resources == State.resourcesAction then
+    local v = State.village
+    local function place(dx, dy, kind)
+      local gx, gy = Grid.worldToTile(v.x + dx * Grid.TILE, v.y + dy * Grid.TILE)
+      return Buildings.place(gx, gy, kind, true)
+    end
+    local grove = place(7, 1, "grove")
+    local quarry = place(7, -1, "quarry")
+    Buildings.emitBuilt(grove)
+    Buildings.emitBuilt(quarry)
+    local gn = Nodes.atWorld(Buildings.x[grove], Buildings.y[grove])
+    local qn = Nodes.atWorld(Buildings.x[quarry], Buildings.y[quarry])
+    local regenOk = false
+    if gn then
+      gn.amount = 1
+      Nodes.update(1)
+      regenOk = gn.amount > 1
+    end
+    local worker = Villagers.pickIdleAdult()
+    local assignOk = worker and State.assignTo(worker, Buildings.x[grove], Buildings.y[grove])
+    local pass = gn and gn.res == "wood" and qn and qn.res == "stone" and regenOk and assignOk
+    harnessDone("resources", pass and true or false, ("grove=%s quarry=%s regen=%s assign=%s"):format(
+      tostring(gn ~= nil), tostring(qn ~= nil), tostring(regenOk), tostring(assignOk)))
+  end
+  if State.resources and State.resources <= 0 then
+    harnessDone("resources", false, "timeout")
+  end
+end
+
+local function enemyHarnessUpdate()
+  if State.enemyHarnessAction and State.enemyTest == State.enemyHarnessAction then
+    local v = State.village
+    local summoner = Enemies.spawn(v.x + 200, v.y, "summoner", 1)
+    State.hash:rebuild(Enemies)
+    for _ = 1, 12 do
+      Enemies.update(1, State)
+      State.hash:rebuild(Enemies)
+      Enemies.compact()
+    end
+    local summoned = Enemies.n > 1
+    local shield = Enemies.spawn(v.x + 300, v.y, "shieldbearer", 1)
+    local hp0 = Enemies.hp[shield]
+    Enemies.damage(shield, 100, "projectile")
+    local physical = hp0 - Enemies.hp[shield]
+    local hp1 = Enemies.hp[shield]
+    Enemies.damage(shield, 100, "siege")
+    local siege = hp1 - Enemies.hp[shield]
+    local armored = physical < siege
+    local gx, gy = Grid.worldToTile(v.x + 400, v.y)
+    Walls.place(gx, gy, true)
+    local wi = Walls.n
+    local wallHp = Walls.hp[wi]
+    local sapper = Enemies.spawn(v.x + 400, v.y, "sapper", 1)
+    Enemies.damage(sapper, 999, "physical")
+    Enemies.compact()
+    local exploded = (Walls.n < wi) or (Walls.hp[wi] and Walls.hp[wi] < wallHp)
+    local pass = summoned and armored and exploded
+    harnessDone("enemies", pass, ("summon=%s armor=%d/%d explode=%s"):format(
+      tostring(summoned), physical, siege, tostring(exploded)))
+  end
+  if State.enemyTest and State.enemyTest <= 0 then
+    harnessDone("enemies", false, "timeout")
+  end
+end
+
+local function identityUpdate()
+  if State.identityAction and State.identity == State.identityAction then
+    local a = Villagers.list[1]
+    local b = Villagers.list[2]
+    local named = a and a.name and b and b.name
+    local traitOk = a and Villagers.traitLabel(a) ~= nil
+    local work0 = a and Villagers.workMul(a) or 0
+    Villagers.addDevotion(25)
+    local work1 = a and Villagers.workMul(a) or 0
+    local devotionOk = work1 > work0
+    local child = Villagers.spawn(State.village.x, State.village.y, "f", 0)
+    Villagers.rollTraits(child, a, b)
+    local inheritOk = child.traits and #child.traits > 0
+    local snap = Persistence.snapshot(State)
+    local saveOk = Save.decode(Save.encode(snap)) ~= nil
+    local pass = named and traitOk and devotionOk and inheritOk and saveOk
+    harnessDone("identity", pass, ("names=%s trait=%s devotion=%s inherit=%s save=%s"):format(
+      tostring(named), tostring(traitOk), tostring(devotionOk), tostring(inheritOk), tostring(saveOk)))
+  end
+  if State.identity and State.identity <= 0 then
+    harnessDone("identity", false, "timeout")
+  end
+end
+
+local function ritesUpdate()
+  if State.ritesAction and State.ritesTest == State.ritesAction then
+    Checklist.load({ "raise_altar" }, 0, 0)
+    State.stock.food, State.stock.wood, State.stock.stone = 1000, 1000, 1000
+    State.stock.bone, State.stock.clay = 1000, 1000
+    local v = State.village
+    local gx, gy = Grid.worldToTile(v.x - 100, v.y)
+    local altar = Buildings.place(gx, gy, "altar", true)
+    local function victim()
+      return Villagers.spawn(v.x - 60, v.y, "m", 0)
+    end
+    local f = victim()
+    local fervor = Rites.start(State, "fervor", f, altar)
+    Rites.apply("fervor", State, f)
+    local fervorOk = fervor and Villagers.riteFervor > 0
+    State.village.hp = 1
+    local w = victim()
+    local warding = Rites.start(State, "warding", w, altar)
+    Rites.apply("warding", State, w)
+    local wardingOk = warding and State.village.hp > 1
+    State.stock.faith = 0
+    local i = victim()
+    local insight = Rites.start(State, "insight", i, altar)
+    Rites.apply("insight", State, i)
+    local insightOk = insight and State.stock.faith > 0
+    local hx, hy = Grid.worldToTile(v.x - 140, v.y - 60)
+    local house = Buildings.place(hx, hy, "house", true)
+    Villagers.bindCouple(house)
+    local couple = Villagers.coupleAt(house)
+    local vesselOk = false
+    if couple then
+      Villagers.choose(house)
+      couple.pregnant = true
+      couple.monthsLeft = 6
+      local months = couple.monthsLeft
+      local vm = victim()
+      local vessel = Rites.start(State, "vessel", vm, altar)
+      Rites.apply("vessel", State, vm)
+      vesselOk = vessel and couple.monthsLeft < months
+    end
+    local fx, fy = Grid.worldToTile(v.x + 120, v.y - 40)
+    local farm = Buildings.place(fx, fy, "farm", true)
+    Buildings.emitBuilt(farm)
+    local fn = Nodes.atWorld(Buildings.x[farm], Buildings.y[farm])
+    local plentyOk = false
+    if fn then
+      fn.amount = math.max(0, fn.max - 30)
+      local before = fn.amount
+      local p = victim()
+      local plenty = Rites.start(State, "plenty", p, altar)
+      Rites.apply("plenty", State, p)
+      plentyOk = plenty and fn.amount > before
+    end
+    local pass = fervorOk and wardingOk and insightOk and vesselOk and plentyOk
+    harnessDone("rites", pass, ("fervor=%s warding=%s insight=%s vessel=%s plenty=%s"):format(
+      tostring(fervorOk), tostring(wardingOk), tostring(insightOk), tostring(vesselOk), tostring(plentyOk)))
+  end
+  if State.ritesTest and State.ritesTest <= 0 then
+    harnessDone("rites", false, "timeout")
+  end
+end
+
 function State.update(dt)
+  if State.controls then
+    State.controls = State.controls - 1
+    controlsUpdate()
+    if not State.controls or State.controls <= 0 then return end
+  end
+  if State.gates then
+    State.gates = State.gates - 1
+    gatesUpdate()
+    if not State.gates or State.gates <= 0 then return end
+  end
+  if State.resources then
+    State.resources = State.resources - 1
+    resourcesUpdate()
+    if not State.resources or State.resources <= 0 then return end
+  end
+  if State.enemyTest then
+    State.enemyTest = State.enemyTest - 1
+    enemyHarnessUpdate()
+    if not State.enemyTest or State.enemyTest <= 0 then return end
+  end
+  if State.identity then
+    State.identity = State.identity - 1
+    identityUpdate()
+    if not State.identity or State.identity <= 0 then return end
+  end
+  if State.ritesTest then
+    State.ritesTest = State.ritesTest - 1
+    ritesUpdate()
+    if not State.ritesTest or State.ritesTest <= 0 then return end
+  end
   if State.smoke then
     State.smoke = State.smoke - 1
     if State.smoke == State.smokeAction then

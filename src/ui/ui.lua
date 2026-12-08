@@ -270,7 +270,7 @@ local function buildActions(S)
       actionTitle = ("Undead Warrior — %s · hp %d/%d"):format(v.state or "guarding", math.ceil(v.hp), v.maxHp)
     elseif v.soldier then
       local trait = Villagers.traitLabel(v)
-      actionTitle = ("Brainwashed %s — %s%s · hp %d/%d")
+      actionTitle = ("Brainwashed %s — %s%s · %s · hp %d/%d")
         :format(v.unitKind == "archer" and "Archer" or "Swordsman",
           v.name or "recruit", trait and (" [" .. trait .. "]") or "", v.state or "drilling",
           math.ceil(v.hp), v.maxHp)
@@ -1178,6 +1178,9 @@ function UI.draw(S)
       love.graphics.setFont(smallFont)
       love.graphics.setColor(0.8, 0.75, 0.9)
       local sub = born and "Nine months of fire. The prophecy is fulfilled." or "The horde years are survived... the prophecy stirs"
+      if born and (S.victoryPower or 0) > 0 then
+        sub = sub .. (" The vessel bore " .. S.victoryPower .. " pacts.")
+      end
       love.graphics.print(sub, w / 2 - smallFont:getWidth(sub) / 2, h / 2 - 10)
     end
   end

@@ -239,7 +239,7 @@ function Villagers.traitLabel(v)
 end
 
 function Villagers.devotionMul()
-  return 0.8 + (Villagers.devotion or 50) * 0.004
+  return 0.85 + (Villagers.devotion or 50) * 0.003
 end
 
 function Villagers.combatMul(v)
@@ -1864,6 +1864,7 @@ advanceMonths = function(n, ctx)
           end
           if c.conceived then
             c.pregnant = false
+            ctx.victoryPower = c.vesselPower or 0
             ctx.ending = "birth"
             ctx.mode = "victory"
             Audio.play("birth")
