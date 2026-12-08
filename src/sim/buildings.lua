@@ -13,6 +13,7 @@ local Buildings = {
   graves = {},
   trainKind = {}, trainProgress = {},
   golemKind = {}, golemProgress = {},
+  targetMode = {},
 }
 
 -- Ordered list of buildable kinds (build bar + number keys), from data.
@@ -128,6 +129,7 @@ function Buildings.place(gx, gy, kind, instant)
   Buildings.trainProgress[i] = 0
   Buildings.golemKind[i] = nil
   Buildings.golemProgress[i] = 0
+  Buildings.targetMode[i] = "nearest"
   local c = Grid.cellIndex(gx, gy)
   index[c] = i
   Grid.occupancy[c] = Grid.OCC_BUILD
@@ -149,6 +151,7 @@ function Buildings.remove(i)
   Buildings.trainProgress[i] = 0
   Buildings.golemKind[i] = nil
   Buildings.golemProgress[i] = 0
+  Buildings.targetMode[i] = nil
   if i ~= n then
     Buildings.kind[i] = Buildings.kind[n]
     Buildings.gx[i] = Buildings.gx[n]
@@ -173,6 +176,7 @@ function Buildings.remove(i)
     Buildings.trainProgress[i] = Buildings.trainProgress[n]
     Buildings.golemKind[i] = Buildings.golemKind[n]
     Buildings.golemProgress[i] = Buildings.golemProgress[n]
+    Buildings.targetMode[i] = Buildings.targetMode[n]
     index[Grid.cellIndex(Buildings.gx[i], Buildings.gy[i])] = i
     movedFrom, movedTo = n, i
   end
@@ -220,6 +224,7 @@ function Buildings.load(list)
     Buildings.trainProgress[i] = b.trainProgress or 0
     Buildings.golemKind[i] = b.golemKind
     Buildings.golemProgress[i] = b.golemProgress or 0
+    Buildings.targetMode[i] = b.targetMode or "nearest"
     local c = Grid.cellIndex(b.gx, b.gy)
     index[c] = i
     Grid.occupancy[c] = Grid.OCC_BUILD
@@ -248,6 +253,7 @@ function Buildings.upgrade(i, newKind)
   Buildings.trainProgress[i] = 0
   Buildings.golemKind[i] = nil
   Buildings.golemProgress[i] = 0
+  Buildings.targetMode[i] = "nearest"
   Particles.dust(Buildings.x[i], Buildings.y[i], 10)
   changed()
   return true

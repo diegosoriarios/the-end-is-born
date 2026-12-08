@@ -16,7 +16,7 @@ local Villagers = {
   list = {}, deaths = 0, soldierDeaths = 0, golemDeaths = 0, devotion = 50, riteFervor = 0,
   onSacrificed = nil, onNotice = nil, onHeartSacrifice = nil, onDeath = nil,
   onUndeadDeath = nil, onSoldierDeath = nil, onGolemDeath = nil, couples = {}, request = nil, conceived = false, failReason = nil, seenEpoch = 0,
-  mobilized = false, vesselId = nil,
+  mobilized = false, vesselId = nil, buildQueue = {},
 }
 local nextId = 1
 local nextCouple = 1
@@ -118,6 +118,7 @@ function Villagers.clear()
   Villagers.seenEpoch = 0
   Villagers.mobilized = false
   Villagers.vesselId = nil
+  Villagers.buildQueue = {}
   nextId = 1
   nextCouple = 1
 end
@@ -693,6 +694,10 @@ local function idleWander(v, dt, ctx)
 end
 
 local function findBuildTarget(v)
+  for i = 1, #Villagers.buildQueue do
+    local b = Villagers.buildQueue[i]
+    if b and b > 0 and b <= Buildings.n and not Buildings.built[b] then return b end
+  end
   local best, bd = 0, math.huge
   for i = 1, Buildings.n do
     if not Buildings.built[i] then
@@ -1080,6 +1085,7 @@ local function updateVillager(v, dt, ctx)
         Buildings.built[b] = true
         Buildings.progress[b] = d.buildTime
         v.buildTarget = 0
+        Villagers.dequeueBuild(b)
         Particles.dust(Buildings.x[b], Buildings.y[b], 10)
         Audio.play("build_done", { pitch = 1 + (love.math.random() - 0.5) * 0.1 })
         Buildings.emitBuilt(b)
@@ -1198,6 +1204,16 @@ function Villagers.assignNode(v, node)
   v.buildTarget = 0
   v.altar = nil
   return true
+end
+
+function Villagers.queueBuild(b)
+  if b and b > 0 then Villagers.buildQueue[#Villagers.buildQueue + 1] = b end
+end
+
+function Villagers.dequeueBuild(b)
+  for i = #Villagers.buildQueue, 1, -1 do
+    if Villagers.buildQueue[i] == b then table.remove(Villagers.buildQueue, i) end
+  end
 end
 
 function Villagers.assignBuild(v, b)
@@ -1465,6 +1481,14 @@ function Villagers.setJob(v, job)
 end
 
 function Villagers.onBuildingRemoved(destroyed, movedFrom, movedTo)
+  for i = #Villagers.buildQueue, 1, -1 do
+    if Villagers.buildQueue[i] == destroyed then table.remove(Villagers.buildQueue, i) end
+  end
+  if movedFrom then
+    for i = 1, #Villagers.buildQueue do
+      if Villagers.buildQueue[i] == movedFrom then Villagers.buildQueue[i] = movedTo or 0 end
+    end
+  end
   local list = Villagers.list
   for i = 1, #list do
     local v = list[i]
@@ -1890,6 +1914,7 @@ end
 function Villagers.load(vlist, clist, requestId, deaths, conceived, seenEpoch, mobilized, vesselId, soldierDeaths, golemDeaths, devotion, riteFervor)
   Villagers.list = {}
   Villagers.couples = {}
+  Villagers.buildQueue = {}
   Villagers.request = nil
   local byId = {}
   local maxId = 0

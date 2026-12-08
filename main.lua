@@ -4,6 +4,7 @@ local Grid = require("src.sim.grid")
 local Enemies = require("src.sim.enemies")
 local Villagers = require("src.sim.villagers")
 local Buildings = require("src.sim.buildings")
+local Walls = require("src.sim.walls")
 local Ages = require("src.sim.ages")
 local Audio = require("src.audio.audio")
 local Settings = require("src.core.settings")
@@ -195,6 +196,10 @@ function love.mousepressed(x, y, button)
       if not sel then
         local b = Buildings.at(gx, gy)
         if b > 0 then sel = { building = b } end
+      end
+      if not sel then
+        local wi = Walls.at(gx, gy)
+        if wi > 0 then sel = { wall = wi } end
       end
       if sel then
         State.selectObject(sel)

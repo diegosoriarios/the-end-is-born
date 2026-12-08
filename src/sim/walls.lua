@@ -99,6 +99,19 @@ function Walls.load(list)
   changed()
 end
 
+function Walls.repairCost(i)
+  if not i or i > Walls.n then return nil end
+  local missing = (Walls.maxHp[i] or 0) - (Walls.hp[i] or 0)
+  if missing <= 0 then return nil end
+  return { wood = math.max(1, math.ceil(missing / 50)) }
+end
+
+function Walls.repair(i)
+  if not i or i > Walls.n then return false end
+  Walls.hp[i] = Walls.maxHp[i]
+  return true
+end
+
 function Walls.update(dt)
   for i = 1, Walls.n do
     if Walls.flash[i] > 0 then Walls.flash[i] = Walls.flash[i] - dt end

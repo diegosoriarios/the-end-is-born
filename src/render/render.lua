@@ -277,9 +277,10 @@ function Render.village(v)
   love.graphics.line(line)
 end
 
-function Render.walls()
+function Render.walls(S)
   local W = Walls
   local T = Grid.TILE
+  local sel = S and S.selection and S.selection.wall or nil
   love.graphics.setLineWidth(1)
   for i = 1, W.n do
     local x, y = W.gx[i] * T, W.gy[i] * T
@@ -311,6 +312,12 @@ function Render.walls()
     if W.flash[i] > 0 then
       love.graphics.setColor(C.wallFlash[1], C.wallFlash[2], C.wallFlash[3], math.min(1, W.flash[i] * 8))
       love.graphics.rectangle("fill", x + 1, y + 1, T - 2, T - 2, 2)
+    end
+    if i == sel then
+      love.graphics.setColor(C.select)
+      love.graphics.setLineWidth(2)
+      love.graphics.rectangle("line", x + 1, y + 1, T - 2, T - 2, 2)
+      love.graphics.setLineWidth(1)
     end
   end
 end

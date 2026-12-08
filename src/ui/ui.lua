@@ -1,6 +1,7 @@
 local Camera = require("src.core.camera")
 local Grid = require("src.sim.grid")
 local Buildings = require("src.sim.buildings")
+local Walls = require("src.sim.walls")
 local Villagers = require("src.sim.villagers")
 local Nodes = require("src.sim.nodes")
 local Enemies = require("src.sim.enemies")
@@ -267,6 +268,7 @@ local function buildActions(S)
     end
   elseif sel.villager then
     local v = sel.villager
+    local multi = S.selectedUnits and #S.selectedUnits or 0
     if v.warrior then
       actionTitle = ("Undead Warrior — %s · hp %d/%d"):format(v.state or "guarding", math.ceil(v.hp), v.maxHp)
     elseif v.soldier then
@@ -288,6 +290,7 @@ local function buildActions(S)
         local trait = Villagers.traitLabel(v)
         actionTitle = ("%s — %s%s"):format(v.name or "Servant", Villagers.jobLabel(v),
           trait and (" [" .. trait .. "]") or "")
+        if multi > 1 then actionTitle = actionTitle .. (" · %d selected"):format(multi) end
         if c then
           if not c.fertile then
             actionTitle = actionTitle .. " · devoted (+15% work)"
@@ -301,15 +304,29 @@ local function buildActions(S)
           end
         end
         for _, job in ipairs({ "idle", "wood", "food", "stone", "clay", "build" }) do
-          act(JOB_LABEL[job], { villagerJob = job, villager = v }, v.confined, v.job == job)
+          if multi > 1 then
+            act("All: " .. JOB_LABEL[job], { bulkJob = job })
+          else
+            act(JOB_LABEL[job], { villagerJob = job, villager = v }, v.confined, v.job == job)
+          end
         end
-        if not c and not v.undead and not v.confined then
+        if multi <= 1 and not c and not v.undead and not v.confined then
           local pp = S.pairPick or {}
           local picked = pp.a == v or pp.b == v
           act(picked and "Clear partner mark" or "Mark as partner", { pickPartner = v }, false, picked)
         end
       end
     end
+  elseif sel.wall then
+    local wi = sel.wall
+    if wi > Walls.n then return end
+    local gate = Walls.gate[wi]
+    actionTitle = ("%s — hp %d/%d"):format(gate and "Gate" or "Wall", math.ceil(Walls.hp[wi]), Walls.maxHp[wi])
+    local cost = Walls.repairCost(wi)
+    if cost then
+      act("Repair (" .. costLabel(cost) .. ")", { repairWall = wi }, not S.canAfford(cost))
+    end
+    act("Demolish", { demolishWall = wi })
   elseif sel.building then
     local bi = sel.building
     if bi > Buildings.n then return end
@@ -496,9 +513,11 @@ local function buildActions(S)
         act("Conceive the Antichrist", { ritualConceive = bi }, not Villagers.canConceive())
       end
     elseif Buildings.isTower[bi] then
-      actionTitle = ("%s — crew %d/%d"):format(kindLabel(kind), Buildings.crewCount[bi], Buildings.maxCrew[bi])
+      local mode = Buildings.targetMode[bi] or "nearest"
+      actionTitle = ("%s — crew %d/%d · target %s"):format(kindLabel(kind), Buildings.crewCount[bi], Buildings.maxCrew[bi], mode)
       act("Assign", { crewAssign = bi }, Villagers.population() == 0)
       act("Unassign", { crewUnassign = bi }, Buildings.crewCount[bi] == 0)
+      act("Target: " .. mode, { cycleTarget = bi })
     else
       actionTitle = kindLabel(kind)
     end
@@ -598,6 +617,13 @@ function UI.handleClick(mx, my, S)
         S.follow = false
       elseif b.repairBuilding then
         S.repairBuilding(b.repairBuilding)
+      elseif b.repairWall then
+        S.repairWall(b.repairWall)
+      elseif b.demolishWall then
+        S.demolishWall(b.demolishWall)
+        S.clearSelection()
+      elseif b.cycleTarget then
+        S.cycleTowerTarget(b.cycleTarget)
       elseif b.demolishBuilding then
         S.demolishBuilding(b.demolishBuilding)
       elseif b.ascend then
@@ -605,6 +631,8 @@ function UI.handleClick(mx, my, S)
       elseif b.heartHeal then
         local v = Villagers.pickHeartSacrifice()
         if v then Villagers.startHeartSacrifice(v, "heal") end
+      elseif b.bulkJob then
+        S.setSelectedJob(b.bulkJob)
       elseif b.villagerJob then
         Villagers.setJob(b.villager, b.villagerJob)
       elseif b.crewAssign then
@@ -951,9 +979,17 @@ local function drawRosterPanel(S)
   love.graphics.rectangle("line", ROSTER_X, ROSTER_Y, ROSTER_W, h, 4)
   love.graphics.setFont(debugFont)
   love.graphics.setColor(0.85, 0.7, 0.95)
-  love.graphics.print(("FLOCK — %d servants · %d army · %d golems · %d idle · Devotion %d")
+  local groups = {}
+  if S.groups then
+    for i = 1, 9 do
+      local g = S.groups[i]
+      if g and #g > 0 then groups[#groups + 1] = i .. ":" .. #g end
+    end
+  end
+  local groupText = #groups > 0 and (" · groups " .. table.concat(groups, " ")) or ""
+  love.graphics.print(("FLOCK — %d servants · %d army · %d golems · %d idle · Devotion %d%s")
     :format(Villagers.population(), Villagers.countArmy(), Villagers.countGolems(), Villagers.idleAdults(),
-      math.floor(Villagers.devotion or 50)),
+      math.floor(Villagers.devotion or 50), groupText),
     ROSTER_X + 10, ROSTER_Y + 8)
   if #rows == 0 then
     love.graphics.setColor(0.62, 0.55, 0.7)
@@ -972,7 +1008,8 @@ local HELP_LINES = {
   "",
   "CONTROLS",
   "Left click a servant, building, or the Heart to select it. Shift-click adds to the selection.",
-  "Ctrl+1-9 stores a control group; Alt+1-9 recalls it.",
+  "Ctrl+1-9 stores a control group; Alt+1-9 recalls it. Group sizes appear in the roster.",
+  "Multi-selected workers get bulk job buttons. Selected army units form up on right-click.",
   "Right click a tree, berry bush, rock, or building to assign the selected servant.",
   "Hold Shift while placing to keep building. Gates let your servants pass; enemies must break them.",
   "1-9 build from the active category · B toggles build mode · Tab opens the roster.",

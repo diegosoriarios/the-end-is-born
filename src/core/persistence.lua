@@ -56,6 +56,7 @@ function Persistence.snapshot(S)
       project = Buildings.project[i], rprogress = Buildings.rprogress[i],
       trainKind = Buildings.trainKind[i], trainProgress = Buildings.trainProgress[i],
       golemKind = Buildings.golemKind[i], golemProgress = Buildings.golemProgress[i],
+      targetMode = Buildings.targetMode[i],
     }
   end
   snap.buildings = bl

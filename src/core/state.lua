@@ -1241,6 +1241,35 @@ function State.raiseWarrior(b)
   return true
 end
 
+function State.repairWall(i)
+  if not i or i > Walls.n then return false end
+  local cost = Walls.repairCost(i)
+  if not cost or not State.canAfford(cost) then return false end
+  pay(cost)
+  Walls.repair(i)
+  Audio.play("build_done")
+  return true
+end
+
+function State.demolishWall(i)
+  if not i or i > Walls.n then return false end
+  Walls.remove(i)
+  Audio.play("place")
+  return true
+end
+
+function State.cycleTowerTarget(i)
+  if not i or i > Buildings.n or not Buildings.isTower[i] then return false end
+  local order = { "nearest", "strongest", "boss", "lowest" }
+  local cur = Buildings.targetMode[i] or "nearest"
+  local nextMode = "nearest"
+  for k = 1, #order do
+    if order[k] == cur then nextMode = order[(k % #order) + 1] break end
+  end
+  Buildings.targetMode[i] = nextMode
+  return true
+end
+
 function State.repairBuilding(i)
   if not i or i > Buildings.n or not Buildings.built[i] then return false end
   local cost = Buildings.repairCost(i)
@@ -1954,6 +1983,8 @@ function State.update(dt)
       State.selection = nil
     elseif sel.building and sel.building > Buildings.n then
       State.selection = nil
+    elseif sel.wall and sel.wall > Walls.n then
+      State.selection = nil
     end
   end
   if State.ritualVictim and State.ritualVictim.dead then State.ritualVictim = nil end
@@ -2077,7 +2108,16 @@ function State.tryPlace(mx, my, shift)
       placed = true
       -- if a villager is selected, send them to build it
       local sel = State.selection
-      if sel and sel.villager then Villagers.assignBuild(sel.villager, bi) end
+      if sel and sel.villager then
+        if shift then
+          Villagers.queueBuild(bi)
+          if sel.villager.job ~= "build" or not sel.villager.buildTarget or sel.villager.buildTarget == 0 then
+            Villagers.assignBuild(sel.villager, bi)
+          end
+        else
+          Villagers.assignBuild(sel.villager, bi)
+        end
+      end
     end
   end
   if placed and not shift then
@@ -2200,21 +2240,49 @@ function State.recallGroup(n)
   return true
 end
 
+function State.setSelectedJob(job)
+  local units = State.selectedUnits
+  if (not units or #units == 0) and State.selection and State.selection.villager then
+    units = { State.selection.villager }
+  end
+  if not units then return 0 end
+  local n = 0
+  for i = 1, #units do
+    local v = units[i]
+    if v and not v.dead and not v.soldier and not v.construct then
+      Villagers.setJob(v, job)
+      n = n + 1
+    end
+  end
+  return n
+end
+
 function State.commandSelected(wx, wy)
   if not State.selectedUnits or #State.selectedUnits == 0 then return false end
+  local military = {}
   local did = false
   for i = 1, #State.selectedUnits do
     local v = State.selectedUnits[i]
-    if v and not v.dead then
-      if v.soldier or v.construct then
-        v.guardX, v.guardY = wx, wy
-        v.orderX, v.orderY = wx, wy
-        v.state = "walking"
-        v.path, v.pathDone = nil, false
-        did = true
-      elseif State.assignTo(v, wx, wy) then
-        did = true
-      end
+    if v and not v.dead and (v.soldier or v.construct) then
+      military[#military + 1] = v
+    elseif v and not v.dead and State.assignTo(v, wx, wy) then
+      did = true
+    end
+  end
+  if #military > 0 then
+    local cols = math.max(1, math.ceil(math.sqrt(#military)))
+    local spacing = 18
+    for i = 1, #military do
+      local v = military[i]
+      local col = (i - 1) % cols
+      local row = math.floor((i - 1) / cols)
+      local ox = (col - (cols - 1) / 2) * spacing
+      local oy = (row - (math.ceil(#military / cols) - 1) / 2) * spacing
+      v.guardX, v.guardY = wx + ox, wy + oy
+      v.orderX, v.orderY = v.guardX, v.guardY
+      v.state = "walking"
+      v.path, v.pathDone = nil, false
+      did = true
     end
   end
   return did

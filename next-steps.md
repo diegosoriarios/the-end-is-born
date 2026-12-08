@@ -33,11 +33,11 @@ The core loop is playable and stable, but it is still a polished prototype rathe
 
 ### 3. Build and villager management
 
-- **Build management is in place.** Selected buildings can be repaired, moved, demolished for a partial refund, or cancelled during construction for a full refund.
+- **Build management is in place.** Buildings can be repaired, moved, demolished, or cancelled; walls and gates can be selected, repaired, or demolished.
 - **Gates are in place.** Friendly units pass through gates; enemies treat them as walls and must break them (`src/sim/walls.lua`).
-- **Selection and control groups are in place.** Shift-click multi-selects, Ctrl+1–9 assigns groups, Alt+1–9 recalls them, and the HUD shows army/golem/idle counts. There is still no bulk job dropdown.
-- **Construction can be cancelled.** There is still no multi-building queue.
-- **Limited tower control.** No per-tower targeting mode or tower upgrades beyond building placement.
+- **Selection and control groups are in place.** Shift-click multi-selects, Ctrl+1–9 assigns groups, Alt+1–9 recalls them, the roster shows group sizes, and multi-selected workers have bulk job buttons.
+- **Construction can be cancelled.** Shift placement queues additional buildings for builders; queued orders still lack a visible queue panel.
+- **Tower targeting is in place.** Towers can switch between nearest, strongest, boss, and lowest-HP targets. Tower-specific upgrades are still absent.
 
 ### 4. Content depth and long-term play
 
